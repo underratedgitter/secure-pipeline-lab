@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Invoices{% endblock %}
+{% block content %}
+<h1>Invoices</h1>
+<form class="search" method="get">
+  <label for="q">Search descriptions</label>
+  <input id="q" name="q" type="search" value="{{ q }}">
+  <button>Search</button>
+</form>
+{% if invoices %}
+<table>
+  <thead>
+    <tr><th>Invoice</th><th>Description</th><th>Due</th><th>Status</th><th class="amount">Amount</th></tr>
+  </thead>
+  <tbody>
+    {% for invoice in invoices %}
+    <tr>
+      <td><a href="{{ url_for('invoices.detail', invoice_id=invoice.id) }}">{{ invoice.number }}</a></td>
+      <td>{{ invoice.description }}</td>
+      <td>{{ invoice.due_on }}</td>
+      <td><span class="status {{ invoice.status }}">{{ invoice.status }}</span></td>
+      <td class="amount">{{ invoice.amount_cents | money }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No invoices match your search.</p>
+{% endif %}
+{% endblock %}
