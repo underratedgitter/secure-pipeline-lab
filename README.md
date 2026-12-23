@@ -139,7 +139,7 @@ Open <http://localhost:8000> and sign in as `amira@harbour.example` or `lena@pin
 | ZAP does not sign in, so pages behind the login get no dynamic scan. | Run an authenticated scan against staging, plus manual testing. |
 | Semgrep registry rules and Trivy's vulnerability data are fetched at scan time, so the same commit can give a different result later. | Mirror and version the rules. Keep vulnerability data fresh on purpose. |
 | Trivy skips development-only packages in the lockfile. | Scan them too, because they run on developer machines and in CI. |
-| Scanner images are pinned inside a shell script, which Dependabot does not update. | Use an update tool that can match versions in scripts, such as Renovate. |
+| Actions, container images and packages are updated by hand. The scans flag known CVEs in packages and the app image, but not outdated versions. | Use an update tool such as Renovate, which can also match versions in scripts. |
 | Findings live in build summaries and short-lived artifacts. | Send them to a tracker with owners and deadlines. |
 | The app uses SQLite and demo accounts. | Use a managed database, single sign-on and a secrets manager. |
 

@@ -29,7 +29,7 @@ A workflow already pinned to an earlier, clean SHA would not have followed the m
 
 ## What this repo does about that
 
-- Dependabot proposes action updates weekly. It waits seven days after a release, which gives time for a bad one to be noticed. The settings are in [.github/dependabot.yml](../.github/dependabot.yml).
+- I update pins by hand, after a release has been out for a week, which gives time for a bad one to be noticed. The cost is that an old pin stays until I check it.
 - Workflows get a read-only token, and checkout does not leave credentials on disk, so there is less for a bad action to steal.
 - The workflows use few third-party actions. Scanners run from [scripts/scan.sh](../scripts/scan.sh) as container images pinned by digest, for the same reason.
 
