@@ -22,11 +22,6 @@ def test_search_cannot_reach_another_customers_invoices(harbour: FlaskClient) ->
     assert "LL-2001" not in response.text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Planted flaw 2: stored XSS in invoice notes",
-)
 def test_note_markup_is_escaped(harbour: FlaskClient) -> None:
     harbour.post("/invoices/3/notes", data={"body": "<script>alert(1)</script>"})
 
@@ -34,6 +29,12 @@ def test_note_markup_is_escaped(harbour: FlaskClient) -> None:
 
     assert "<script>" not in page
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+
+
+def test_pages_only_load_their_own_scripts(harbour: FlaskClient) -> None:
+    policy = harbour.get("/invoices").headers["Content-Security-Policy"]
+
+    assert "default-src 'self'" in policy.split("; ")
 
 
 @pytest.mark.xfail(
