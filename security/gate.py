@@ -13,8 +13,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parent.parent
 
 type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
 
@@ -52,6 +54,13 @@ class Finding:
     line: int | None = None
     detail: str = ""
     unfixed: bool = False
+
+
+@dataclass(frozen=True)
+class Location:
+    path: str
+    start: tuple[int, int, int]
+    end: tuple[int, int, int]
 
 
 @dataclass(frozen=True)
@@ -158,10 +167,84 @@ def parse_gitleaks(report: Json) -> list[Finding]:
     ]
 
 
+def whole_number(source: dict[str, Json], key: str, minimum: int) -> int:
+    value = source.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise BadInputError(f"{key} must be a whole number of at least {minimum}")
+    return value
+
+
+def position(value: Json) -> tuple[int, int, int]:
+    source = as_object(value, "position")
+    if set(source) != {"line", "col", "offset"}:
+        raise BadInputError("a position has unexpected fields")
+    return (
+        whole_number(source, "line", 1),
+        whole_number(source, "col", 1),
+        whole_number(source, "offset", 0),
+    )
+
+
+def parse_locations(value: Json, name: str, path_key: str) -> list[Location]:
+    locations: list[Location] = []
+    for item in as_objects(value, name):
+        if set(item) != {path_key, "start", "end"}:
+            raise BadInputError(f"{name} has unexpected fields")
+        location = Location(text(item, path_key), position(item["start"]), position(item["end"]))
+        if location.end < location.start:
+            raise BadInputError(f"{name} has an end before its start")
+        locations.append(location)
+    return locations
+
+
+def is_scanned_template(path: str, scanned: list[str]) -> bool:
+    if path not in scanned:
+        return False
+    file = ROOT / path
+    # Comparing text rejects symlinks and every other spelling of the path.
+    return (
+        PurePosixPath(path).full_match("src/invoice_portal/templates/*.html")
+        and str(file.resolve()) == f"{ROOT}/{path}"
+        and file.is_file()
+    )
+
+
+def is_partly_parsed_template(error: dict[str, Json], scanned: list[str]) -> bool:
+    """Accept only the warning Semgrep's HTML parser always gives for Jinja tags."""
+    kind = error.get("type")
+    if (
+        set(error) != {"code", "level", "message", "path", "spans", "type"}
+        or not isinstance(kind, list)
+        or len(kind) != 2
+        or (kind[0], error["level"]) != ("PartialParsing", "warn")
+        or whole_number(error, "code", 0) != 3
+        or not text(error, "message")
+    ):
+        return False
+    path = text(error, "path")
+    locations = parse_locations(kind[1], "type", "path")
+    return (
+        is_scanned_template(path, scanned)
+        and {location.path for location in locations} == {path}
+        # Semgrep repeats every location in spans.
+        and locations == parse_locations(error["spans"], "spans", "file")
+    )
+
+
 def parse_semgrep(report: Json) -> list[Finding]:
     root = as_object(report, "report")
-    if not as_object(root.get("paths"), "paths").get("scanned"):
+    entries = as_object(root.get("paths"), "paths").get("scanned")
+    if not isinstance(entries, list) or not entries:
         raise BadInputError("no files were scanned")
+    scanned = [entry for entry in entries if isinstance(entry, str) and entry]
+    if len(scanned) != len(entries):
+        raise BadInputError("paths.scanned must hold only non-empty strings")
+    # Errors quote source code, so only their number is reported.
+    errors = as_objects(root.get("errors"), "errors")
+    if unexpected := sum(not is_partly_parsed_template(error, scanned) for error in errors):
+        raise BadInputError(f"the scan is incomplete: {unexpected} error(s)")
+    if skipped := as_objects(root.get("skipped_rules", []), "skipped_rules"):
+        raise BadInputError(f"the scan is incomplete: {len(skipped)} skipped rule(s)")
     # extra.message and extra.lines can quote source code, so neither is kept.
     return [
         Finding(

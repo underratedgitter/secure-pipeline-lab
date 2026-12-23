@@ -1,0 +1,131 @@
+{
+  "version": "1.190.0",
+  "results": [],
+  "errors": [
+    {
+      "code": 3,
+      "level": "warn",
+      "type": [
+        "PartialParsing",
+        [
+          {
+            "path": "src/invoice_portal/templates/invoices.html",
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 3,
+              "col": 20,
+              "offset": 85
+            }
+          },
+          {
+            "path": "src/invoice_portal/templates/invoices.html",
+            "start": {
+              "line": 10,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 10,
+              "col": 18,
+              "offset": 17
+            }
+          },
+          {
+            "path": "src/invoice_portal/templates/invoices.html",
+            "start": {
+              "line": 27,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 27,
+              "col": 11,
+              "offset": 10
+            }
+          },
+          {
+            "path": "src/invoice_portal/templates/invoices.html",
+            "start": {
+              "line": 29,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 30,
+              "col": 15,
+              "offset": 26
+            }
+          }
+        ]
+      ],
+      "message": "Syntax error at line src/invoice_portal/templates/invoices.html:1:\n `{% extends \"base.html\" %}\n{% block title %}Invoices{% endblock %}\n{% block content %}` was unexpected",
+      "path": "src/invoice_portal/templates/invoices.html",
+      "spans": [
+        {
+          "file": "src/invoice_portal/templates/invoices.html",
+          "start": {
+            "line": 1,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 3,
+            "col": 20,
+            "offset": 85
+          }
+        },
+        {
+          "file": "src/invoice_portal/templates/invoices.html",
+          "start": {
+            "line": 10,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 10,
+            "col": 18,
+            "offset": 17
+          }
+        },
+        {
+          "file": "src/invoice_portal/templates/invoices.html",
+          "start": {
+            "line": 27,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 27,
+            "col": 11,
+            "offset": 10
+          }
+        },
+        {
+          "file": "src/invoice_portal/templates/invoices.html",
+          "start": {
+            "line": 29,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 30,
+            "col": 15,
+            "offset": 26
+          }
+        }
+      ]
+    }
+  ],
+  "paths": {
+    "scanned": [
+      "src/invoice_portal/db.py",
+      "src/invoice_portal/templates/invoices.html"
+    ]
+  },
+  "engine_requested": "OSS",
+  "skipped_rules": []
+}

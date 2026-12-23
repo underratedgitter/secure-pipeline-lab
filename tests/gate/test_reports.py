@@ -1,9 +1,15 @@
+import json
+from pathlib import Path
+
+import gate
 import pytest
 
-from tests.gate.workspace import CLEAN_REPORTS, Workspace
+from tests.gate.workspace import CLEAN_REPORTS, FIXTURES, Workspace
 
 ALL_SEVERITIES = '["critical", "high", "medium", "low", "info"]'
 CANARY = "canary canary canary"
+TEMPLATE = "src/invoice_portal/templates/invoices.html"
+APP_CODE = "src/invoice_portal/db.py"
 
 
 @pytest.mark.parametrize(
@@ -138,6 +144,194 @@ def test_unexpected_schema_fails(workspace: Workspace, report: str, old: str, ne
 def test_scan_that_covered_nothing_fails(workspace: Workspace, report: str, content: str) -> None:
     workspace.write_report(report, content)
     assert workspace.run() == 2
+
+
+# One warning exactly as Semgrep 1.190.0 wrote it when it scanned this repository.
+PARTIAL_REPORT = json.loads((FIXTURES / "semgrep-partial.json").read_text(encoding="utf-8"))
+PARTIAL: dict[str, gate.Json] = PARTIAL_REPORT["errors"][0] | {"message": CANARY}
+LOCATIONS: list[dict[str, gate.Json]] = PARTIAL_REPORT["errors"][0]["type"][1]
+SPANS: list[dict[str, gate.Json]] = PARTIAL_REPORT["errors"][0]["spans"]
+
+
+def partial_type(*locations: gate.Json) -> gate.Json:
+    return ["PartialParsing", list(locations)]
+
+
+def moved(path: str) -> dict[str, gate.Json]:
+    """The same warning about another file, consistently in every location."""
+    return PARTIAL | {
+        "path": path,
+        "type": partial_type(*(location | {"path": path} for location in LOCATIONS)),
+        "spans": [span | {"file": path} for span in SPANS],
+    }
+
+
+def with_position(key: str, position: gate.Json) -> dict[str, gate.Json]:
+    """The same warning with one position replaced, identically in both lists."""
+    return PARTIAL | {
+        "type": partial_type(LOCATIONS[0] | {key: position}),
+        "spans": [SPANS[0] | {key: position}],
+    }
+
+
+def semgrep_report(**fields: gate.Json) -> str:
+    return json.dumps(PARTIAL_REPORT | fields)
+
+
+def assert_incomplete(
+    workspace: Workspace, capsys: pytest.CaptureFixture[str], mode: str, content: str
+) -> None:
+    workspace.write_policy(mode=mode)
+    workspace.write_report("semgrep.json", content)
+    assert workspace.run() == 2
+    assert "- semgrep.json: " in workspace.output()
+    captured = capsys.readouterr()
+    assert "canary" not in captured.out + captured.err + workspace.output()
+
+
+@pytest.mark.parametrize("mode", ["report", "enforce"])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"errors": [{"message": CANARY}]},
+        {"errors": [PARTIAL, {"message": CANARY}]},
+        {"errors": None},
+        {"errors": [], "skipped_rules": [{"rule_id": CANARY, "details": CANARY}]},
+        {"errors": [], "skipped_rules": None},
+        {"errors": [], "paths": {"scanned": TEMPLATE}},
+        {"paths": {"scanned": [TEMPLATE, False]}},
+        {"paths": {"scanned": [TEMPLATE, ""]}},
+        {"errors": [], "paths": {"scanned": [None]}},
+    ],
+)
+def test_incomplete_semgrep_scan_fails_in_both_modes(
+    workspace: Workspace,
+    capsys: pytest.CaptureFixture[str],
+    mode: str,
+    fields: dict[str, gate.Json],
+) -> None:
+    assert_incomplete(workspace, capsys, mode, semgrep_report(**fields))
+
+
+@pytest.mark.parametrize("mode", ["report", "enforce"])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"level": "error"},
+        {"code": 2},
+        {"code": 3.0},
+        {"code": True},
+        {"message": None},
+        {"rule_id": CANARY},
+        {"path": APP_CODE},
+        {"type": "Timeout"},
+        {"type": "PartialParsing"},
+        {"type": ["PartialParsing"]},
+        {"type": ["PartialParsing", CANARY]},
+        {"type": ["PartialParsing", LOCATIONS, CANARY]},
+        {"type": ["OtherError", LOCATIONS]},
+        {"type": partial_type(), "spans": []},
+        {"type": partial_type(*LOCATIONS[:-1])},
+        {"type": partial_type(*LOCATIONS[:-1], LOCATIONS[-1] | {"path": APP_CODE})},
+        {"type": partial_type(*LOCATIONS[:-1], LOCATIONS[-1] | {"note": CANARY})},
+        {"type": partial_type(*LOCATIONS[:-1], {"path": TEMPLATE})},
+        {
+            "type": partial_type(LOCATIONS[0] | {"end": CANARY}),
+            "spans": [SPANS[0] | {"end": CANARY}],
+        },
+        {
+            "type": partial_type(LOCATIONS[0] | {"end": {"line": 3}}),
+            "spans": [SPANS[0] | {"end": {"line": 3}}],
+        },
+        {"spans": [SPANS[0] | {"start": {"line": True, "col": 1, "offset": 0}}, *SPANS[1:]]},
+        with_position("start", {"line": True, "col": 1, "offset": 0}),
+        with_position("start", {"line": 1.0, "col": 1, "offset": 0}),
+        with_position("start", {"line": -1, "col": 1, "offset": 0}),
+        with_position("start", {"line": 0, "col": 1, "offset": 0}),
+        with_position("start", {"line": 1, "col": 0, "offset": 0}),
+        with_position("start", {"line": 1, "col": 1, "offset": -1}),
+        with_position("start", {"line": 4, "col": 1, "offset": 0}),
+        {"spans": None},
+        {"spans": []},
+        {"spans": SPANS[:-1]},
+        {"spans": [*SPANS, SPANS[-1]]},
+        {"spans": [*SPANS[:-1], SPANS[-1] | {"file": APP_CODE}]},
+        {"spans": [*SPANS[:-1], SPANS[-1] | {"start": SPANS[0]["start"]}]},
+        {"spans": [*SPANS[:-1], SPANS[-1] | {"note": CANARY}]},
+    ],
+)
+def test_altered_partial_parsing_warning_fails_in_both_modes(
+    workspace: Workspace,
+    capsys: pytest.CaptureFixture[str],
+    mode: str,
+    changes: dict[str, gate.Json],
+) -> None:
+    assert_incomplete(workspace, capsys, mode, semgrep_report(errors=[PARTIAL | changes]))
+
+
+@pytest.mark.parametrize("key", sorted(PARTIAL))
+def test_partial_parsing_warning_without_a_field_fails(
+    workspace: Workspace, capsys: pytest.CaptureFixture[str], key: str
+) -> None:
+    error: gate.Json = {name: value for name, value in PARTIAL.items() if name != key}
+    assert_incomplete(workspace, capsys, "report", semgrep_report(errors=[error]))
+
+
+@pytest.mark.parametrize("mode", ["report", "enforce"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        APP_CODE,
+        "tests/gate/fixtures/page.html",
+        "src/invoice_portal/templates/missing.html",
+        f"{TEMPLATE}/",
+        f"./{TEMPLATE}",
+        TEMPLATE.replace("templates/", "templates//"),
+        TEMPLATE.replace("templates/", "templates/../templates/"),
+    ],
+)
+def test_partial_parsing_outside_the_templates_fails_in_both_modes(
+    workspace: Workspace, capsys: pytest.CaptureFixture[str], mode: str, path: str
+) -> None:
+    content = semgrep_report(errors=[moved(path)], paths={"scanned": [path]})
+    assert_incomplete(workspace, capsys, mode, content)
+
+
+def test_partly_parsed_template_must_have_been_scanned(
+    workspace: Workspace, capsys: pytest.CaptureFixture[str]
+) -> None:
+    content = semgrep_report(paths={"scanned": [APP_CODE]}, errors=[PARTIAL])
+    assert_incomplete(workspace, capsys, "report", content)
+
+
+@pytest.mark.parametrize("linked", ["file", "directory"])
+def test_partly_parsed_template_must_not_be_a_symlink(
+    workspace: Workspace,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    linked: str,
+) -> None:
+    root, outside = tmp_path / "repo", tmp_path / "outside"
+    template = root / TEMPLATE
+    outside.mkdir()
+    (outside / template.name).touch()
+    link = template if linked == "file" else template.parent
+    link.parent.mkdir(parents=True)
+    link.symlink_to(outside / template.name if linked == "file" else outside)
+    monkeypatch.setattr(gate, "ROOT", root.resolve())
+    assert_incomplete(workspace, capsys, "report", semgrep_report(errors=[PARTIAL]))
+
+
+@pytest.mark.parametrize("mode", ["report", "enforce"])
+def test_partly_parsed_jinja_template_is_accepted(
+    workspace: Workspace, capsys: pytest.CaptureFixture[str], mode: str
+) -> None:
+    workspace.write_policy(mode=mode)
+    workspace.write_report("semgrep.json", semgrep_report(errors=[PARTIAL]))
+    assert workspace.run() == 0
+    captured = capsys.readouterr()
+    assert "canary" not in captured.out + captured.err + workspace.output()
 
 
 def test_every_bad_report_is_named(workspace: Workspace) -> None:
