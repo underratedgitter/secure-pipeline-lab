@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ invoice.number }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('invoices.search') }}">All invoices</a></p>
+<h1>{{ invoice.number }}</h1>
+<p>{{ invoice.description }}</p>
+<p>
+  <strong>{{ invoice.amount_cents | money }}</strong>, due {{ invoice.due_on }}
+  <span class="status {{ invoice.status }}">{{ invoice.status }}</span>
+</p>
+{% if invoice.status == "due" %}
+<p><a class="button" href="{{ payment_url }}">Pay invoice</a></p>
+{% endif %}
+
+<h2>Notes</h2>
+{% for note in notes %}
+<article>
+  <p class="meta">{{ note.author }}, {{ note.created_at }} UTC</p>
+  <div>{{ note.body | safe }}</div>
+</article>
+{% else %}
+<p>No notes yet.</p>
+{% endfor %}
+<form class="stack" method="post" action="{{ url_for('invoices.add_note', invoice_id=invoice.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label for="body">Add a note</label>
+  <textarea id="body" name="body" rows="3" maxlength="{{ max_note_length }}" required></textarea>
+  <button>Save note</button>
+</form>
+{% endblock %}
