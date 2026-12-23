@@ -32,12 +32,26 @@ build_image() {
 }
 
 trivy() {
-  docker run --rm --volume ledgerline-trivy-cache:/root/.cache/trivy "$@" >"$work/report"
+  docker run --rm --volume ledgerline-trivy-cache:/root/.cache/trivy "$@"
+}
+
+require_target() {
   # Trivy exits 0 even when it could not parse the lockfile or the image.
   grep -q '"Target"' "$work/report" || die "Trivy found nothing it could scan"
 }
 
-readonly TRIVY_FLAGS=(--scanners vuln --format json --no-progress --skip-version-check --disable-telemetry)
+readonly TRIVY_FLAGS=(--format json --no-progress --skip-version-check --disable-telemetry)
+
+# Trivy masks the secret it matched, but quotes the lines around it and copies the image's
+# ENV and ARG values in full. Keeping only named fields also drops any that Trivy adds later.
+# shellcheck disable=SC2016 # $names belongs to jq.
+readonly SAFE_IMAGE_FIELDS='
+  def only($names): with_entries(select(.key | IN($names[])));
+  only(["SchemaVersion", "Trivy", "CreatedAt", "ArtifactName", "ArtifactType", "Metadata", "Results"])
+  | .Metadata |= only(["OS", "ImageID", "DiffIDs"])
+  | .Results[] |= only(["Target", "Class", "Type", "Packages", "Vulnerabilities", "Secrets"])
+  | (.Results[] | select(has("Secrets")) | .Secrets[]) |=
+      only(["RuleID", "Category", "Severity", "Title", "StartLine", "EndLine"])'
 
 scan_secrets() {
   [[ $(git rev-parse --is-shallow-repository) == false ]] ||
@@ -65,15 +79,24 @@ scan_sast() {
 scan_deps() {
   [[ -f uv.lock ]] || die "uv.lock is missing"
   trivy --volume "$PWD/uv.lock:/src/uv.lock:ro" --volume "$PWD/pyproject.toml:/src/pyproject.toml:ro" \
-    "$TRIVY" fs "${TRIVY_FLAGS[@]}" /src
+    "$TRIVY" fs --scanners vuln "${TRIVY_FLAGS[@]}" /src >"$work/report"
+  require_target
 }
 
 # Trivy reads a saved archive: mounting the Docker socket would give it root on the host.
+# Layer results stay in memory: a layer once cached as part of a base image, which Trivy does
+# not search for secrets, would stay unsearched in every later scan.
 scan_image() {
+  command -v jq >/dev/null || die "image needs jq"
   build_image
   docker save --output "$work/ledgerline-scan.tar" "$APP_IMAGE"
   trivy --volume "$work/ledgerline-scan.tar:/ledgerline-scan.tar:ro" \
-    "$TRIVY" image "${TRIVY_FLAGS[@]}" --input /ledgerline-scan.tar
+    "$TRIVY" image --scanners vuln,secret --cache-backend memory "${TRIVY_FLAGS[@]}" \
+    --input /ledgerline-scan.tar |
+    # jq's errors quote the value they failed on.
+    jq "$SAFE_IMAGE_FIELDS" 2>/dev/null >"$work/report" ||
+    die "Trivy failed, or its report could not be stripped of secrets"
+  require_target
 }
 
 wait_for_app() {
