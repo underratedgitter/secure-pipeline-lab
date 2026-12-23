@@ -1,8 +1,8 @@
 # secure-pipeline-lab
 
-Ledgerline is a fictional B2B invoicing company whose customers read and pay invoices through a small Flask portal. I planted three security flaws in that portal and built a GitHub Actions pipeline meant to stop them from merging.
+Ledgerline is a fictional B2B invoicing company whose customers read and pay invoices through a small Flask portal. I planted three security flaws in that portal, built a GitHub Actions pipeline that blocks them, then fixed each one in its own pull request.
 
-> **Warning:** this app is vulnerable on purpose. Do not deploy it. See [SECURITY.md](SECURITY.md).
+> **Warning:** this is a demo app, and its Git history is vulnerable on purpose. Do not deploy it. See [SECURITY.md](SECURITY.md).
 
 ## How it works
 
@@ -27,19 +27,21 @@ flowchart LR
 
 The scanners only report. One script, [security/gate.py](security/gate.py), reads all five reports and applies one policy. The same scans run on pull requests, on pushes to `main` and every Monday, because new CVEs appear without a code change.
 
-Failing the gate stops a merge only if the repository requires the `gate` check on `main`. That is a GitHub setting, not something in these files.
+Failing the gate stops a merge because `main` is protected and requires the `gate` and `checks` checks, for admins too. That is a GitHub setting, not something in these files.
 
 ## The planted flaws
 
-| Flaw | Where | Scanner that should catch it | Gate severity |
+The links show the original vulnerable code.
+
+| Flaw | Where | Scanner that catches it | Gate severity |
 | --- | --- | --- | --- |
-| SQL injection: the invoice search joins `q` into the query, so one customer can read another's invoices | [invoices.py](src/invoice_portal/invoices.py) | Semgrep, rule [sql-string-building](security/semgrep/sql-string-building.yaml) | high |
-| Stored XSS: invoice notes are rendered without escaping | [invoice.html](src/invoice_portal/templates/invoice.html) | Semgrep, rule [unescaped-template-output](security/semgrep/unescaped-template-output.yaml) | high |
-| Hardcoded secret: the key that signs payment links is a literal. It is random and has never protected anything | [payments.py](src/invoice_portal/payments.py) | gitleaks, rule `generic-api-key` | critical |
+| SQL injection: the invoice search joins `q` into the query, so one customer can read another's invoices | [invoices.py](https://github.com/underratedgitter/secure-pipeline-lab/blob/b3d18ae9030eaa22cf833875f26072c3943d0986/src/invoice_portal/invoices.py#L32-L37) | Semgrep, rule [sql-string-building](security/semgrep/sql-string-building.yaml) | high |
+| Stored XSS: invoice notes are rendered without escaping | [invoice.html](https://github.com/underratedgitter/secure-pipeline-lab/blob/b3d18ae9030eaa22cf833875f26072c3943d0986/src/invoice_portal/templates/invoice.html#L19) | Semgrep, rule [unescaped-template-output](security/semgrep/unescaped-template-output.yaml) | high |
+| Hardcoded secret: the key that signs payment links is a literal. It is random and has never protected anything | [payments.py](https://github.com/underratedgitter/secure-pipeline-lab/blob/b3d18ae9030eaa22cf833875f26072c3943d0986/src/invoice_portal/payments.py#L6) | gitleaks, rule `generic-api-key` | critical |
 
 I don't expect ZAP to catch the first two. The baseline scan is passive and never signs in, and both flaws sit behind the login. It is there for what the running app exposes, such as missing headers and weak cookie settings.
 
-Each flaw has a test in [tests/security](tests/security/test_planted_flaws.py) that asserts the secure behaviour and is marked as a strict expected failure. Fixing a flaw makes its test pass, which fails the build until the marker is removed too.
+Each flaw has a test in [tests/security](tests/security/test_planted_flaws.py) that asserts the secure behaviour. Each started as a strict expected failure, so fixing the flaw failed the build until the marker was removed too.
 
 ## What blocks a merge
 
@@ -53,6 +55,32 @@ Each flaw has a test in [tests/security](tests/security/test_planted_flaws.py) t
 | Missing or malformed report | Fails, in `report` mode too |
 
 `report` mode shows what would have blocked without failing the build, so I can see the noise before turning on `enforce`. The current mode is in [policy.toml](security/policy.toml) and the reasoning is in [docs/policy.md](docs/policy.md).
+
+## Evidence
+
+| Step | Pull request | Gate |
+| --- | --- | --- |
+| Pipeline added in `report` mode | [#2](https://github.com/underratedgitter/secure-pipeline-lab/pull/2) | Passes, lists 4 findings that would block |
+| Switch to `enforce` | [#3](https://github.com/underratedgitter/secure-pipeline-lab/pull/3) | [Blocked: 4 findings](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51247440133) |
+| Fix the SQL injection | [#5](https://github.com/underratedgitter/secure-pipeline-lab/pull/5) | Passes in `report` mode |
+| Fix the stored XSS | [#6](https://github.com/underratedgitter/secure-pipeline-lab/pull/6) | Passes in `report` mode |
+| Fix the hardcoded key | [#7](https://github.com/underratedgitter/secure-pipeline-lab/pull/7) | Passes in `report` mode |
+| Same `enforce` pull request, updated with the fixes | [#3](https://github.com/underratedgitter/secure-pipeline-lab/pull/3) | [Passes, merged](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248529885) |
+
+The four blocking findings were the three planted flaws, with the SQL injection caught by two Semgrep rules:
+
+| Severity | Tool | Rule | Location |
+| --- | --- | --- | --- |
+| critical | gitleaks | `generic-api-key` | `payments.py:6` |
+| high | Semgrep | `tainted-sql-string` (registry) | `invoices.py:33` |
+| high | Semgrep | `sql-string-building` (mine) | `invoices.py:37` |
+| high | Semgrep | `unescaped-template-output` (mine) | `invoice.html:19` |
+
+## What needed extra work
+
+- **The registry rules under-rated the XSS.** Semgrep's own rule reports it as a warning, which this policy lets through. I wrote a tested rule that reports it as an error.
+- **Fixing the key did not clear the finding.** gitleaks reads the full history, so the old commit would have blocked every later merge. A gate exception would also have hidden new keys in that file, so [.gitleaksignore](.gitleaksignore) skips that one line in that one commit.
+- **The base image has high-severity CVEs with no fix.** On 23 December 2026 Trivy listed 53 high findings in the image, none with a fixed version. They warn instead of blocking, and start to block when a fix is published.
 
 ## Stack, and why
 
