@@ -57,6 +57,13 @@ class Finding:
 
 
 @dataclass(frozen=True)
+class Location:
+    path: str
+    start: tuple[int, int, int]
+    end: tuple[int, int, int]
+
+
+@dataclass(frozen=True)
 class RiskException:
     tool: str
     rule: str
@@ -160,16 +167,38 @@ def parse_gitleaks(report: Json) -> list[Finding]:
     ]
 
 
-def is_position(value: Json) -> bool:
+def whole_number(source: dict[str, Json], key: str, minimum: int) -> int:
+    value = source.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise BadInputError(f"{key} must be a whole number of at least {minimum}")
+    return value
+
+
+def position(value: Json) -> tuple[int, int, int]:
+    source = as_object(value, "position")
+    if set(source) != {"line", "col", "offset"}:
+        raise BadInputError("a position has unexpected fields")
     return (
-        isinstance(value, dict)
-        and set(value) == {"line", "col", "offset"}
-        and all(type(number) is int for number in value.values())
+        whole_number(source, "line", 1),
+        whole_number(source, "col", 1),
+        whole_number(source, "offset", 0),
     )
 
 
-def is_scanned_template(path: Json, scanned: list[Json]) -> bool:
-    if not isinstance(path, str) or path not in scanned:
+def parse_locations(value: Json, name: str, path_key: str) -> list[Location]:
+    locations: list[Location] = []
+    for item in as_objects(value, name):
+        if set(item) != {path_key, "start", "end"}:
+            raise BadInputError(f"{name} has unexpected fields")
+        location = Location(text(item, path_key), position(item["start"]), position(item["end"]))
+        if location.end < location.start:
+            raise BadInputError(f"{name} has an end before its start")
+        locations.append(location)
+    return locations
+
+
+def is_scanned_template(path: str, scanned: list[str]) -> bool:
+    if path not in scanned:
         return False
     file = ROOT / path
     # Comparing text rejects symlinks and every other spelling of the path.
@@ -180,44 +209,36 @@ def is_scanned_template(path: Json, scanned: list[Json]) -> bool:
     )
 
 
-def is_partly_parsed_template(error: dict[str, Json], scanned: list[Json]) -> bool:
+def is_partly_parsed_template(error: dict[str, Json], scanned: list[str]) -> bool:
     """Accept only the warning Semgrep's HTML parser always gives for Jinja tags."""
-    if set(error) != {"code", "level", "message", "path", "spans", "type"}:
-        return False
-    path, kind = error["path"], error["type"]
-    if not (
-        (error["code"], error["level"]) == (3, "warn")
-        and isinstance(error["message"], str)
-        and is_scanned_template(path, scanned)
-        and isinstance(kind, list)
-        and len(kind) == 2
-        and kind[0] == "PartialParsing"
+    kind = error.get("type")
+    if (
+        set(error) != {"code", "level", "message", "path", "spans", "type"}
+        or not isinstance(kind, list)
+        or len(kind) != 2
+        or (kind[0], error["level"]) != ("PartialParsing", "warn")
+        or whole_number(error, "code", 0) != 3
+        or not text(error, "message")
     ):
         return False
-    locations = as_objects(kind[1], "locations")
+    path = text(error, "path")
+    locations = parse_locations(kind[1], "type", "path")
     return (
-        bool(locations)
-        and all(
-            set(location) == {"path", "start", "end"}
-            and location["path"] == path
-            and is_position(location["start"])
-            and is_position(location["end"])
-            for location in locations
-        )
-        # Semgrep repeats every location in spans, with path renamed to file.
-        and error["spans"]
-        == [
-            {"file": path, "start": location["start"], "end": location["end"]}
-            for location in locations
-        ]
+        is_scanned_template(path, scanned)
+        and {location.path for location in locations} == {path}
+        # Semgrep repeats every location in spans.
+        and locations == parse_locations(error["spans"], "spans", "file")
     )
 
 
 def parse_semgrep(report: Json) -> list[Finding]:
     root = as_object(report, "report")
-    scanned = as_object(root.get("paths"), "paths").get("scanned")
-    if not isinstance(scanned, list) or not scanned:
+    entries = as_object(root.get("paths"), "paths").get("scanned")
+    if not isinstance(entries, list) or not entries:
         raise BadInputError("no files were scanned")
+    scanned = [entry for entry in entries if isinstance(entry, str) and entry]
+    if len(scanned) != len(entries):
+        raise BadInputError("paths.scanned must hold only non-empty strings")
     # Errors quote source code, so only their number is reported.
     errors = as_objects(root.get("errors"), "errors")
     if unexpected := sum(not is_partly_parsed_template(error, scanned) for error in errors):

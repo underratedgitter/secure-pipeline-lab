@@ -166,6 +166,14 @@ def moved(path: str) -> dict[str, gate.Json]:
     }
 
 
+def with_position(key: str, position: gate.Json) -> dict[str, gate.Json]:
+    """The same warning with one position replaced, identically in both lists."""
+    return PARTIAL | {
+        "type": partial_type(LOCATIONS[0] | {key: position}),
+        "spans": [SPANS[0] | {key: position}],
+    }
+
+
 def semgrep_report(**fields: gate.Json) -> str:
     return json.dumps(PARTIAL_REPORT | fields)
 
@@ -191,6 +199,9 @@ def assert_incomplete(
         {"errors": [], "skipped_rules": [{"rule_id": CANARY, "details": CANARY}]},
         {"errors": [], "skipped_rules": None},
         {"errors": [], "paths": {"scanned": TEMPLATE}},
+        {"paths": {"scanned": [TEMPLATE, False]}},
+        {"paths": {"scanned": [TEMPLATE, ""]}},
+        {"errors": [], "paths": {"scanned": [None]}},
     ],
 )
 def test_incomplete_semgrep_scan_fails_in_both_modes(
@@ -208,6 +219,8 @@ def test_incomplete_semgrep_scan_fails_in_both_modes(
     [
         {"level": "error"},
         {"code": 2},
+        {"code": 3.0},
+        {"code": True},
         {"message": None},
         {"rule_id": CANARY},
         {"path": APP_CODE},
@@ -230,6 +243,14 @@ def test_incomplete_semgrep_scan_fails_in_both_modes(
             "type": partial_type(LOCATIONS[0] | {"end": {"line": 3}}),
             "spans": [SPANS[0] | {"end": {"line": 3}}],
         },
+        {"spans": [SPANS[0] | {"start": {"line": True, "col": 1, "offset": 0}}, *SPANS[1:]]},
+        with_position("start", {"line": True, "col": 1, "offset": 0}),
+        with_position("start", {"line": 1.0, "col": 1, "offset": 0}),
+        with_position("start", {"line": -1, "col": 1, "offset": 0}),
+        with_position("start", {"line": 0, "col": 1, "offset": 0}),
+        with_position("start", {"line": 1, "col": 0, "offset": 0}),
+        with_position("start", {"line": 1, "col": 1, "offset": -1}),
+        with_position("start", {"line": 4, "col": 1, "offset": 0}),
         {"spans": None},
         {"spans": []},
         {"spans": SPANS[:-1]},
