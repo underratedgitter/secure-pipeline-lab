@@ -1,0 +1,22 @@
+[
+  {
+    "RuleID": "generic-api-key",
+    "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+    "StartLine": 9,
+    "EndLine": 9,
+    "StartColumn": 2,
+    "EndColumn": 57,
+    "Match": "PAYMENT_SIGNING_KEY = \"REDACTED\"",
+    "Secret": "REDACTED",
+    "File": "src/invoice_portal/payments.py",
+    "SymlinkFile": "",
+    "Commit": "4f1c2ab97d0e5b6c8a3f1e2d4c5b6a7980112233",
+    "Entropy": 4.9,
+    "Author": "Dev",
+    "Email": "dev@example.com",
+    "Date": "2026-12-23T04:01:51Z",
+    "Message": "feat: add payment links",
+    "Tags": [],
+    "Fingerprint": "4f1c2ab97d0e5b6c8a3f1e2d4c5b6a7980112233:src/invoice_portal/payments.py:generic-api-key:9"
+  }
+]

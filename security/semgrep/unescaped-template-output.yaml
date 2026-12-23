@@ -1,0 +1,20 @@
+rules:
+  - id: unescaped-template-output
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      This template turns off Jinja's HTML escaping, so stored user input can run as script.
+      Remove the safe filter or the autoescape override.
+    metadata:
+      category: security
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A03:2021 - Injection"
+    paths:
+      include: ["*.html", "*.htm", "*.xml", "*.svg", "*.jinja", "*.jinja2", "*.j2"]
+    patterns:
+      - pattern-either:
+          - pattern-regex: \{\{(?:(?!\}\})[\s\S])*\|\s*safe\b(?:(?!\}\})[\s\S])*\}\}
+          - pattern-regex: \{%(?:(?!%\})[\s\S])*\|\s*safe\b(?:(?!%\})[\s\S])*%\}
+          - pattern-regex: \{%[-+]?\s*autoescape\s+false\b
+      - pattern-not-inside:
+          pattern-regex: \{#[\s\S]*?#\}

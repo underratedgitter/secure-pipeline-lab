@@ -1,0 +1,19 @@
+<!-- ruleid: unescaped-template-output -->
+<div>{{ note.body | safe }}</div>
+<!-- ruleid: unescaped-template-output -->
+<div>{{ note.body|trim|safe }}</div>
+<!-- ruleid: unescaped-template-output -->
+{% set body = note.body | safe %}
+<!-- ruleid: unescaped-template-output -->
+{% autoescape false %}{{ note.body }}{% endautoescape %}
+
+<!-- ok: unescaped-template-output -->
+<div>{{ note.body }}</div>
+<!-- ok: unescaped-template-output -->
+<div>{{ note.body | e }}</div>
+<!-- ok: unescaped-template-output -->
+<div>{{ safe }} {{ note.safe | trim }} | safe</div>
+<!-- ok: unescaped-template-output -->
+{# never write {{ note.body | safe }} here #}
+<!-- ok: unescaped-template-output -->
+{% autoescape true %}{{ note.body }}{% endautoescape %}

@@ -1,0 +1,62 @@
+{
+  "@programName": "ZAP",
+  "@version": "2.17.1",
+  "@generated": "Wed, 23 Dec 2026 04:09:55",
+  "created": "2026-12-23T04:09:55.798546033Z",
+  "insights": [],
+  "site": [
+    {
+      "@name": "http://ledgerline-scan:8000",
+      "@host": "ledgerline-scan",
+      "@port": "8000",
+      "@ssl": "false",
+      "alerts": [
+        {
+          "pluginid": "10038",
+          "alertRef": "10038-1",
+          "alert": "Content Security Policy (CSP) Header Not Set",
+          "name": "Content Security Policy (CSP) Header Not Set",
+          "riskcode": "2",
+          "confidence": "3",
+          "instances": [
+            {
+              "id": "26",
+              "uri": "http://ledgerline-scan:8000/login?next=/invoices&amp;view=all",
+              "nodeName": "http://ledgerline-scan:8000/login?next=/invoices&amp;view=all",
+              "method": "GET",
+              "param": "",
+              "attack": "",
+              "evidence": "<form>",
+              "otherinfo": ""
+            },
+            {
+              "id": "26",
+              "uri": "http://ledgerline-scan:8000/login",
+              "nodeName": "http://ledgerline-scan:8000/login",
+              "method": "GET",
+              "param": "",
+              "attack": "",
+              "evidence": "",
+              "otherinfo": ""
+            },
+            {
+              "id": "26",
+              "uri": "http://ledgerline-scan:8000/",
+              "nodeName": "http://ledgerline-scan:8000/",
+              "method": "GET",
+              "param": "",
+              "attack": "",
+              "evidence": "",
+              "otherinfo": ""
+            }
+          ],
+          "count": "3",
+          "systemic": false,
+          "cweid": "693",
+          "wascid": "15",
+          "sourceid": "7"
+        }
+      ]
+    }
+  ]
+}

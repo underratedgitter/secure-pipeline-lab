@@ -1,0 +1,78 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    name: ${{ matrix.scan }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Depth 0 fetches full history, so deleted secrets are still found.
+          - { scan: secrets, report: gitleaks.json, fetch-depth: 0 }
+          - { scan: sast, report: semgrep.json, fetch-depth: 1 }
+          - { scan: deps, report: trivy-deps.json, fetch-depth: 1 }
+          - { scan: image, report: trivy-image.json, fetch-depth: 1 }
+          - { scan: dast, report: zap.json, fetch-depth: 1 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ matrix.fetch-depth }}
+          persist-credentials: false
+      - name: Scan
+        env:
+          SCAN: ${{ matrix.scan }}
+        run: bash scripts/scan.sh "$SCAN"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-${{ matrix.scan }}
+          path: reports/${{ matrix.report }}
+          if-no-files-found: error
+          retention-days: 14
+
+  gate:
+    name: gate
+    needs: scan
+    # A skipped required check counts as passing, so this job must always run.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: report-*
+          path: reports
+          merge-multiple: true
+      - name: Evaluate policy
+        run: >-
+          uv run --no-project python security/gate.py
+          --reports reports
+          --policy security/policy.toml
+          --summary "$GITHUB_STEP_SUMMARY"
+      - name: Require every scan to have completed
+        if: always() && needs.scan.result != 'success'
+        run: |
+          echo "::error::A scan job did not complete, so the gate cannot pass."
+          exit 1

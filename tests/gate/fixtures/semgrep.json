@@ -1,0 +1,36 @@
+{
+  "version": "1.189.0",
+  "results": [
+    {
+      "check_id": "security.semgrep.sql-concat",
+      "path": "src/invoice_portal/db.py",
+      "start": {
+        "line": 42,
+        "col": 5,
+        "offset": 124
+      },
+      "end": {
+        "line": 42,
+        "col": 37,
+        "offset": 156
+      },
+      "extra": {
+        "message": "Query built from $QUERY",
+        "metadata": {},
+        "severity": "ERROR",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    }
+  ],
+  "errors": [],
+  "paths": {
+    "scanned": [
+      "src/invoice_portal/db.py"
+    ]
+  },
+  "engine_requested": "OSS",
+  "skipped_rules": []
+}
