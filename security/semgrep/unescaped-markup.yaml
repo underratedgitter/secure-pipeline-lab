@@ -10,6 +10,21 @@ rules:
       cwe: "CWE-79: Cross-site Scripting"
       owasp: "A03:2021 - Injection"
     patterns:
-      - pattern: markupsafe.Markup($HTML, ...)
-      - pattern-not: markupsafe.Markup("...", ...)
-      - pattern-not: markupsafe.Markup(markupsafe.escape(...), ...)
+      - pattern-either:
+          - pattern: markupsafe.Markup($HTML, ...)
+          - pattern: markupsafe.Markup(..., object=$HTML, ...)
+          - pattern: jinja2.filters.do_mark_safe($HTML)
+          - pattern: map(markupsafe.Markup, ...)
+          - pattern: $APP.add_template_filter(markupsafe.Markup, ...)
+          - pattern: $ENV.filters[...] = markupsafe.Markup
+          - patterns:
+              - pattern-inside: |
+                  $MARKUP = markupsafe.Markup
+                  ...
+              - pattern-either:
+                  - pattern: $MARKUP($HTML, ...)
+                  - pattern: $MARKUP(..., object=$HTML, ...)
+      - pattern-not: $CALL("...", ...)
+      - pattern-not: $CALL(..., object="...", ...)
+      - pattern-not: $CALL(markupsafe.escape(...), ...)
+      - pattern-not: $CALL(..., object=markupsafe.escape(...), ...)

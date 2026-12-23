@@ -146,6 +146,7 @@ Open <http://localhost:8000> and sign in as `amira@harbour.example` or `lena@pin
 ## More
 
 - [Block and warn policy](docs/policy.md)
+- [What my Semgrep rules cannot see](docs/semgrep-rules.md)
 - [Why actions are pinned to SHAs](docs/action-pinning.md)
 - [Leaked key runbook](docs/leaked-key-runbook.md)
 - [Security notice](SECURITY.md)
