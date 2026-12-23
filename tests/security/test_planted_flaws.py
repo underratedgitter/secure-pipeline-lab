@@ -32,11 +32,6 @@ def test_pages_only_load_their_own_scripts(harbour: FlaskClient) -> None:
     assert "default-src 'self'" in policy.split("; ")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Planted flaw 3: payment signing key hardcoded in payments.py",
-)
 def test_payment_links_are_signed_with_the_configured_key(
     make_app: AppFactory, sign_in: SignIn
 ) -> None:
@@ -48,3 +43,9 @@ def test_payment_links_are_signed_with_the_configured_key(
     assert link is not None
     expected = hmac.new(configured.encode(), link[1].encode(), hashlib.sha256).hexdigest()
     assert link[2] == expected
+
+
+@pytest.mark.parametrize("key", [None, "", 12345])
+def test_app_refuses_to_start_without_a_signing_key(make_app: AppFactory, key: object) -> None:
+    with pytest.raises(RuntimeError, match="PAYMENT_SIGNING_KEY"):
+        make_app(PAYMENT_SIGNING_KEY=key)

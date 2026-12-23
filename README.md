@@ -95,6 +95,7 @@ The app, on your own machine only:
 docker build --tag ledgerline:scan .
 docker run --rm --publish 127.0.0.1:8000:8000 \
   --env INVOICE_PORTAL_DEMO_PASSWORD=local-demo \
+  --env INVOICE_PORTAL_PAYMENT_SIGNING_KEY="$(openssl rand -hex 32)" \
   --env INVOICE_PORTAL_SESSION_COOKIE_SECURE=false \
   ledgerline:scan
 ```
@@ -106,7 +107,7 @@ Open <http://localhost:8000> and sign in as `amira@harbour.example` or `lena@pin
 | Accepted here | At a real company |
 | --- | --- |
 | A pull request can edit the policy, the gate or the workflow that judges it. | Require security team review of those files through CODEOWNERS, or run the gate from a central repository. |
-| The planted key stays in Git history after the fix. | Revoke it first, then follow the [leaked key runbook](docs/leaked-key-runbook.md). |
+| The planted key stays in Git history after the fix, so [.gitleaksignore](.gitleaksignore) skips that one commit and line. | Revoke the key first, then follow the [leaked key runbook](docs/leaked-key-runbook.md). |
 | ZAP does not sign in, so pages behind the login get no dynamic scan. | Run an authenticated scan against staging, plus manual testing. |
 | Semgrep registry rules and Trivy's vulnerability data are fetched at scan time, so the same commit can give a different result later. | Mirror and version the rules. Keep vulnerability data fresh on purpose. |
 | Trivy skips development-only packages in the lockfile. | Scan them too, because they run on developer machines and in CI. |

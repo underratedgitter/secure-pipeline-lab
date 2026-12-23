@@ -6,7 +6,7 @@ from flask import Flask, Response, redirect, url_for
 from flask.typing import ResponseReturnValue
 from flask_wtf import CSRFProtect
 
-from invoice_portal import auth, db, invoices
+from invoice_portal import auth, db, invoices, payments
 
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
@@ -29,6 +29,7 @@ def create_app(config: Mapping[str, object] | None = None) -> Flask:
         DATABASE=str(Path(app.instance_path) / "portal.db"),
         DEMO_PASSWORD=None,
         MAX_CONTENT_LENGTH=64 * 1024,
+        PAYMENT_SIGNING_KEY=None,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=True,
@@ -40,6 +41,7 @@ def create_app(config: Mapping[str, object] | None = None) -> Flask:
 
     csrf.init_app(app)
     db.init_app(app)
+    payments.init_app(app)
     app.register_blueprint(auth.bp)
     app.register_blueprint(invoices.bp)
     app.add_template_filter(format_money, "money")

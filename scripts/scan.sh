@@ -93,6 +93,7 @@ scan_dast() {
   # Internal: neither container can reach anything but the other.
   docker network create --internal "$dast_name" >/dev/null
   docker run --detach --name "$dast_name-app" --network "$dast_name" --network-alias portal \
+    --env INVOICE_PORTAL_PAYMENT_SIGNING_KEY="$(openssl rand -hex 32)" \
     "$APP_IMAGE" >/dev/null
   wait_for_app
   # -silent stops ZAP updating its add-ons, which would undo the version pin.

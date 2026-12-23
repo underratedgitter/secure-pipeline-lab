@@ -58,7 +58,9 @@ Expiry turns "ignore this" into "decide again by this date". Renewing takes a pu
 
 ### When an exception is too broad
 
-An exception matches a rule in a file, not a single line or commit. One for gitleaks on `src/invoice_portal/payments.py` would also hide a new key committed to that file later. This matters because gitleaks scans the full history, so a removed key is still reported after the fix. Add that exception only after the key is revoked, as described in the [leaked key runbook](leaked-key-runbook.md), and keep its expiry short.
+An exception matches a rule in a file, not a single line or commit. One for gitleaks on `src/invoice_portal/payments.py` would also hide a new key committed to that file later. This matters because gitleaks scans the full history, so a removed key is still reported after the fix.
+
+For that case I use [.gitleaksignore](../.gitleaksignore), which names one commit, file, rule and line. A new key in the same file still blocks. The cost is that an entry never expires and the finding no longer appears in the gate summary, so add one only after the key is revoked, as described in the [leaked key runbook](leaked-key-runbook.md).
 
 ## Known limit
 
