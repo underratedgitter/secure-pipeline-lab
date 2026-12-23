@@ -1,9 +1,13 @@
+import json
+
+import gate
 import pytest
 
 from tests.gate.workspace import CLEAN_REPORTS, Workspace
 
 ALL_SEVERITIES = '["critical", "high", "medium", "low", "info"]'
 CANARY = "canary canary canary"
+TEMPLATE = "src/invoice_portal/templates/invoice.html"
 
 
 @pytest.mark.parametrize(
@@ -138,6 +142,65 @@ def test_unexpected_schema_fails(workspace: Workspace, report: str, old: str, ne
 def test_scan_that_covered_nothing_fails(workspace: Workspace, report: str, content: str) -> None:
     workspace.write_report(report, content)
     assert workspace.run() == 2
+
+
+def semgrep_error(path: str, kind: gate.Json, level: str = "warn") -> gate.Json:
+    return {"code": 3, "level": level, "type": kind, "path": path, "message": CANARY}
+
+
+def semgrep_report(**fields: gate.Json) -> str:
+    report: gate.Json = {
+        "results": [],
+        "errors": [],
+        "paths": {"scanned": ["src/app.py"]},
+        "skipped_rules": [],
+        **fields,
+    }
+    return json.dumps(report)
+
+
+@pytest.mark.parametrize("mode", ["report", "enforce"])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"errors": [semgrep_error("src/invoice_portal/db.py", ["PartialParsing", []])]},
+        {"errors": [semgrep_error("other/page.html", ["PartialParsing", []])]},
+        {"errors": [semgrep_error(TEMPLATE, "Timeout")]},
+        {"errors": [semgrep_error(TEMPLATE, ["PartialParsing", []], level="error")]},
+        {
+            "errors": [
+                semgrep_error(TEMPLATE, ["PartialParsing", []]),
+                semgrep_error("src/invoice_portal/db.py", "Syntax error"),
+            ]
+        },
+        {"errors": [{"message": CANARY}]},
+        {"errors": None},
+        {"skipped_rules": [{"rule_id": CANARY, "details": CANARY}]},
+        {"skipped_rules": None},
+    ],
+)
+def test_incomplete_semgrep_scan_fails_in_both_modes(
+    workspace: Workspace,
+    capsys: pytest.CaptureFixture[str],
+    mode: str,
+    fields: dict[str, gate.Json],
+) -> None:
+    workspace.write_policy(mode=mode)
+    workspace.write_report("semgrep.json", semgrep_report(**fields))
+    assert workspace.run() == 2
+    assert "- semgrep.json: " in workspace.output()
+    captured = capsys.readouterr()
+    assert "canary" not in captured.out + captured.err + workspace.output()
+
+
+def test_partly_parsed_jinja_template_is_accepted(
+    workspace: Workspace, capsys: pytest.CaptureFixture[str]
+) -> None:
+    errors: gate.Json = [semgrep_error(TEMPLATE, ["PartialParsing", []])]
+    workspace.write_report("semgrep.json", semgrep_report(errors=errors))
+    assert workspace.run() == 0
+    captured = capsys.readouterr()
+    assert "canary" not in captured.out + captured.err + workspace.output()
 
 
 def test_every_bad_report_is_named(workspace: Workspace) -> None:

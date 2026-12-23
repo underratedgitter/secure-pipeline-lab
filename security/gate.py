@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
@@ -158,10 +158,28 @@ def parse_gitleaks(report: Json) -> list[Finding]:
     ]
 
 
+def is_partly_parsed_template(error: dict[str, Json]) -> bool:
+    """Semgrep's HTML parser always warns about Jinja tags. The generic rules still read them."""
+    kind, path = error.get("type"), error.get("path")
+    return (
+        error.get("level") == "warn"
+        and isinstance(kind, list)
+        and kind[:1] == ["PartialParsing"]
+        and isinstance(path, str)
+        and PurePosixPath(path).full_match("src/invoice_portal/templates/*.html")
+    )
+
+
 def parse_semgrep(report: Json) -> list[Finding]:
     root = as_object(report, "report")
     if not as_object(root.get("paths"), "paths").get("scanned"):
         raise BadInputError("no files were scanned")
+    # Errors quote source code, so only their number is reported.
+    errors = as_objects(root.get("errors"), "errors")
+    if unexpected := sum(not is_partly_parsed_template(error) for error in errors):
+        raise BadInputError(f"the scan is incomplete: {unexpected} error(s)")
+    if skipped := as_objects(root.get("skipped_rules", []), "skipped_rules"):
+        raise BadInputError(f"the scan is incomplete: {len(skipped)} skipped rule(s)")
     # extra.message and extra.lines can quote source code, so neither is kept.
     return [
         Finding(
