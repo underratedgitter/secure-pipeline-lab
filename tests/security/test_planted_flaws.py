@@ -10,11 +10,6 @@ from flask.testing import FlaskClient
 from tests.app.conftest import AppFactory, SignIn
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Planted flaw 1: SQL injection in the /invoices search",
-)
 def test_search_cannot_reach_another_customers_invoices(harbour: FlaskClient) -> None:
     response = harbour.get("/invoices", query_string={"q": "%' OR 1=1 --"})
 
