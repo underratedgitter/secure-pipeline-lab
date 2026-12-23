@@ -1,0 +1,59 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.75.0"
+  },
+  "CreatedAt": "2026-12-23T04:01:51Z",
+  "ArtifactName": "ledgerline:scan",
+  "ArtifactType": "container_image",
+  "Results": [
+    {
+      "Target": "ledgerline:scan (debian 12.15)",
+      "Class": "os-pkgs",
+      "Type": "debian",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2011-3374",
+          "PkgID": "apt@2.6.2",
+          "PkgName": "apt",
+          "InstalledVersion": "2.6.2",
+          "Status": "affected",
+          "SeveritySource": "debian",
+          "Title": "It was found that apt-key in apt, all versions, do not correctly valid ...",
+          "Severity": "CRITICAL"
+        }
+      ]
+    },
+    {
+      "Target": "Python",
+      "Class": "lang-pkgs",
+      "Type": "python-pkg",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2023-30861",
+          "PkgName": "flask",
+          "PkgPath": "app/.venv/lib/python3.13/site-packages/flask-2.2.2.dist-info/METADATA",
+          "InstalledVersion": "2.2.2",
+          "FixedVersion": "2.3.2, 2.2.5",
+          "Status": "fixed",
+          "Severity": "HIGH"
+        }
+      ]
+    },
+    {
+      "Target": "/app/settings.ini",
+      "Class": "secret",
+      "Secrets": [
+        {
+          "RuleID": "private-key",
+          "Category": "AsymmetricPrivateKey",
+          "Severity": "HIGH",
+          "Title": "Asymmetric Private Key",
+          "StartLine": 3,
+          "EndLine": 3,
+          "Match": "key = ********"
+        }
+      ]
+    }
+  ]
+}

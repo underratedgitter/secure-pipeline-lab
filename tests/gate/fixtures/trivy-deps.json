@@ -1,0 +1,44 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.75.0"
+  },
+  "CreatedAt": "2026-12-23T04:01:51Z",
+  "ArtifactName": ".",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "uv.lock",
+      "Class": "lang-pkgs",
+      "Type": "uv",
+      "Packages": [
+        {
+          "ID": "flask@2.2.2",
+          "Name": "flask",
+          "Version": "2.2.2",
+          "Relationship": "direct",
+          "AnalyzedBy": "uv"
+        }
+      ],
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2023-30861",
+          "VendorIDs": [
+            "GHSA-m2qf-hxjv-5gpq"
+          ],
+          "PkgID": "flask@2.2.2",
+          "PkgName": "flask",
+          "InstalledVersion": "2.2.2",
+          "FixedVersion": "2.3.2, 2.2.5",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "Title": "flask: Possible disclosure of permanent session cookie due to missing Vary: Cookie header",
+          "Severity": "HIGH",
+          "CweIDs": [
+            "CWE-539"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+rules:
+  - id: sql-string-building
+    languages: [python]
+    severity: ERROR
+    message: >-
+      This SQL is built from a non-constant string, so user input can change the query.
+      Use a constant query with ? placeholders and pass the values as the second argument.
+    metadata:
+      category: security
+      cwe: "CWE-89: SQL Injection"
+      owasp: "A03:2021 - Injection"
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '"..." + $X'
+              - pattern: '$X + "..."'
+              - pattern: '"..." % $X'
+          - pattern-not: '"..." + "..."'
+      - pattern: f"...{$X}..."
+      - pattern: '"...".format(...)'
+      - by-side-effect: true
+        patterns:
+          - pattern: $SQL += $X
+          - pattern-not: $SQL += "..."
+          - focus-metavariable: $SQL
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.execute($QUERY, ...)
+              - pattern: $DB.executemany($QUERY, ...)
+              - pattern: $DB.executescript($QUERY, ...)
+          - focus-metavariable: $QUERY

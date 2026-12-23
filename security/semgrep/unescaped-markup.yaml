@@ -1,0 +1,15 @@
+rules:
+  - id: unescaped-markup
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Markup() marks this non-constant string as safe HTML, so user input in it can run as script.
+      Pass plain strings to the template, or use Markup("...").format(value), which escapes value.
+    metadata:
+      category: security
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A03:2021 - Injection"
+    patterns:
+      - pattern: markupsafe.Markup($HTML, ...)
+      - pattern-not: markupsafe.Markup("...", ...)
+      - pattern-not: markupsafe.Markup(markupsafe.escape(...), ...)

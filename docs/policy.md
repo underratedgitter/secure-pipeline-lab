@@ -1,0 +1,65 @@
+# Block and warn policy
+
+[security/policy.toml](../security/policy.toml) holds the policy and [security/gate.py](../security/gate.py) applies it. This page explains the choices.
+
+## One severity scale
+
+| Tool | critical | high | medium | low | info |
+| --- | --- | --- | --- | --- | --- |
+| gitleaks | every finding | | | | |
+| Semgrep | CRITICAL | ERROR, HIGH | WARNING, MEDIUM | INFO, LOW | |
+| Trivy | CRITICAL | HIGH | MEDIUM, UNKNOWN | LOW | |
+| ZAP | | risk 3 | risk 2 | risk 1 | risk 0 |
+
+Every gitleaks finding is critical because a committed key must be treated as leaked, and the tool cannot tell how much the key opens. An unscored Trivy finding counts as medium so that it stays visible.
+
+## Critical and high block
+
+These are the findings most likely to expose customer data or credentials. Fixing one before merge is a small change by someone who still has the code in their head. After release it can be an incident.
+
+## Medium warns
+
+Medium findings more often depend on context or turn out not to matter. If they blocked, people would learn to add exceptions without reading them, and the exceptions list would stop meaning anything. They appear in the gate summary instead. The cost is that a warning can be ignored, so a real team needs someone to review them on a schedule.
+
+## CVEs with no fix warn
+
+With `ignore_unfixed = true`, a critical or high Trivy finding with no fixed version warns instead of blocking. The author of a pull request cannot install a patch that does not exist, and blocking would stop unrelated work, including other security fixes. When a fixed version appears in Trivy's data, the same finding starts to block. The weekly run picks that up even if nobody opens a pull request.
+
+"No fix" does not mean "no risk". If the flaw is reachable and serious, the answer is to remove the package, replace it or add another control.
+
+## Report and enforce
+
+- `report` lists what would block and exits 0.
+- `enforce` exits 1 when anything blocks.
+
+I start with `report` to measure noise, then switch in a pull request of its own.
+
+A missing or malformed report or policy exits 2 in both modes. A scanner that crashed is not a scanner that found nothing.
+
+## Exceptions
+
+An exception accepts one known finding for a limited time:
+
+```toml
+[[exceptions]]
+tool = "trivy"
+rule = "CVE-2026-00000"
+path = "uv.lock"
+reason = "The affected function is never called. Upgrade planned for January."
+expires = 2027-01-31
+```
+
+- All five fields are required. Leaving one out, or adding another, fails the gate with exit 2.
+- `tool`, `rule` and `path` must match the finding exactly. There are no wildcards. Copy `rule` and `path` from the gate summary, without the line number.
+- `expires` is a date without quotes. The exception works through that day, in UTC, and stops the day after. The finding then blocks again and the summary lists the exception as expired.
+- A covered finding still appears in the summary, marked `excepted`.
+
+Expiry turns "ignore this" into "decide again by this date". Renewing takes a pull request with a new date and a reason that is still true.
+
+### When an exception is too broad
+
+An exception matches a rule in a file, not a single line or commit. One for gitleaks on `src/invoice_portal/payments.py` would also hide a new key committed to that file later. This matters because gitleaks scans the full history, so a removed key is still reported after the fix. Add that exception only after the key is revoked, as described in the [leaked key runbook](leaked-key-runbook.md), and keep its expiry short.
+
+## Known limit
+
+The gate uses the policy from the branch it is checking, so a pull request can loosen its own rules. Here, review is the only control on that. A real team should require security review for changes to `security/`, `scripts/` and `.github/`.
