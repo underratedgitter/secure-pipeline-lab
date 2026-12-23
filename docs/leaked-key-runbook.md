@@ -49,4 +49,4 @@ Save the evidence before logs expire. If customers or money were affected, start
 
 Usually not. [GitHub's guidance](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository) is to revoke or rotate first, after which a rewrite is generally unnecessary. A rewrite changes commit hashes, disrupts open pull requests and cannot reach existing clones or forks. It is worth considering for data that cannot be revoked, such as personal data.
 
-Without a rewrite, gitleaks keeps reporting the old commit. Once the key is revoked, add an [exception with an expiry date](policy.md#exceptions) and say in `reason` when it was revoked.
+Without a rewrite, gitleaks keeps reporting the old commit. Once the key is revoked, add the finding's `Fingerprint` from `reports/gitleaks.json` to [.gitleaksignore](../.gitleaksignore), with a comment saying when it was revoked. [The policy page](policy.md#when-an-exception-is-too-broad) explains why that is safer than a gate exception.

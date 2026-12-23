@@ -20,6 +20,7 @@ def make_app(tmp_path: Path) -> AppFactory:
         defaults: dict[str, object] = {
             "DATABASE": str(tmp_path / "portal.db"),
             "DEMO_PASSWORD": DEMO_PASSWORD,
+            "PAYMENT_SIGNING_KEY": secrets.token_hex(32),
             "TESTING": True,
             "WTF_CSRF_ENABLED": False,
         }
