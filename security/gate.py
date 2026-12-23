@@ -16,6 +16,8 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
+ROOT = Path(__file__).resolve().parent.parent
+
 type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
 
 
@@ -158,25 +160,67 @@ def parse_gitleaks(report: Json) -> list[Finding]:
     ]
 
 
-def is_partly_parsed_template(error: dict[str, Json]) -> bool:
-    """Semgrep's HTML parser always warns about Jinja tags. The generic rules still read them."""
-    kind, path = error.get("type"), error.get("path")
+def is_position(value: Json) -> bool:
     return (
-        error.get("level") == "warn"
+        isinstance(value, dict)
+        and set(value) == {"line", "col", "offset"}
+        and all(type(number) is int for number in value.values())
+    )
+
+
+def is_scanned_template(path: Json, scanned: list[Json]) -> bool:
+    if not isinstance(path, str) or path not in scanned:
+        return False
+    file = ROOT / path
+    # Comparing text rejects symlinks and every other spelling of the path.
+    return (
+        PurePosixPath(path).full_match("src/invoice_portal/templates/*.html")
+        and str(file.resolve()) == f"{ROOT}/{path}"
+        and file.is_file()
+    )
+
+
+def is_partly_parsed_template(error: dict[str, Json], scanned: list[Json]) -> bool:
+    """Accept only the warning Semgrep's HTML parser always gives for Jinja tags."""
+    if set(error) != {"code", "level", "message", "path", "spans", "type"}:
+        return False
+    path, kind = error["path"], error["type"]
+    if not (
+        (error["code"], error["level"]) == (3, "warn")
+        and isinstance(error["message"], str)
+        and is_scanned_template(path, scanned)
         and isinstance(kind, list)
-        and kind[:1] == ["PartialParsing"]
-        and isinstance(path, str)
-        and PurePosixPath(path).full_match("src/invoice_portal/templates/*.html")
+        and len(kind) == 2
+        and kind[0] == "PartialParsing"
+    ):
+        return False
+    locations = as_objects(kind[1], "locations")
+    return (
+        bool(locations)
+        and all(
+            set(location) == {"path", "start", "end"}
+            and location["path"] == path
+            and is_position(location["start"])
+            and is_position(location["end"])
+            for location in locations
+        )
+        # Semgrep repeats every location in spans, with path renamed to file.
+        and error["spans"]
+        == [
+            {"file": path, "start": location["start"], "end": location["end"]}
+            for location in locations
+        ]
     )
 
 
 def parse_semgrep(report: Json) -> list[Finding]:
     root = as_object(report, "report")
-    if not as_object(root.get("paths"), "paths").get("scanned"):
+    scanned = as_object(root.get("paths"), "paths").get("scanned")
+    if not isinstance(scanned, list) or not scanned:
         raise BadInputError("no files were scanned")
     # Errors quote source code, so only their number is reported.
     errors = as_objects(root.get("errors"), "errors")
-    if unexpected := sum(not is_partly_parsed_template(error) for error in errors):
+    if unexpected := sum(not is_partly_parsed_template(error, scanned) for error in errors):
         raise BadInputError(f"the scan is incomplete: {unexpected} error(s)")
     if skipped := as_objects(root.get("skipped_rules", []), "skipped_rules"):
         raise BadInputError(f"the scan is incomplete: {len(skipped)} skipped rule(s)")

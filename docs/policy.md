@@ -36,7 +36,7 @@ I start with `report` to measure noise, then switch in a pull request of its own
 
 A missing or malformed report or policy exits 2 in both modes. A scanner that crashed is not a scanner that found nothing.
 
-A Semgrep report that lists errors or skipped rules also exits 2, because part of the code was not checked. The one exception is a partial-parsing warning on this app's own HTML templates: Semgrep's HTML parser cannot read Jinja tags, but the generic rules, including the one that catches unescaped output, do not use that parser.
+A Semgrep report that lists errors or skipped rules also exits 2, because part of the code was not checked. The one exception is a partial-parsing warning on this app's own HTML templates, which Semgrep gives because its HTML parser cannot read Jinja tags. **Rules that use the HTML parser may miss problems in the parts of a template it could not parse.** I accept that gap because the generic rules, including the one that catches unescaped output, do not use that parser. A warning about any other file, or in any other form, fails the gate.
 
 ## Exceptions
 
