@@ -38,6 +38,37 @@ A missing or malformed report or policy exits 2 in both modes. A scanner that cr
 
 A Semgrep report that lists errors or skipped rules also exits 2, because part of the code was not checked. The one exception is a partial-parsing warning on this app's own HTML templates, which Semgrep gives because its HTML parser cannot read Jinja tags. **Rules that use the HTML parser may miss problems in the parts of a template it could not parse.** I accept that gap because the generic rules, including the one that catches unescaped output, do not use that parser. A warning about any other file, or in any other form, fails the gate.
 
+## Secrets in the container image
+
+The `image` scan also searches the built image for secrets. The Git scan cannot see a secret that exists only at build time, such as a file that was never committed or a build argument.
+
+I tested what it catches on 24 December 2026, with Trivy 0.77.0, throwaway images and invented secrets.
+
+**It catches**, if the secret has a format Trivy knows, such as a GitHub token, an AWS access key ID or a private key:
+
+- a secret in a file, **also when a later layer deletes or overwrites that file**. The secret is still in the earlier layer, and anyone with the image can read it there.
+- a secret in an `ENV` or `ARG` value, or in the text of a `RUN` command. The summary shows these at `/ledgerline-scan.tar`, because they are in the image's settings and not in a file.
+
+**It misses:**
+
+- **Random keys with no known format.** This app's planted signing key was one. gitleaks has a rule for those and Trivy does not.
+- **Files in the base image.** Trivy takes everything up to the last `CMD` that has a layer after it for the base image, and does not search those files. A `CMD` halfway through a Dockerfile therefore hides every file copied above it. A `CMD` at the end is fine.
+- **Paths Trivy skips**, such as `node_modules`, `vendor`, `/usr/share`, `.md` files, archives, and any path that contains `example` or `/test`.
+- **Binary files**, apart from compiled Python.
+- **Build stages that are not copied into the final image.** The secret is not in this image, but it can be in the build cache.
+
+Trivy sets the severity by rule. The three formats named above block. More than half of its rules are medium or low, including Slack webhooks and SendGrid tokens, so those warn or are only counted.
+
+When it finds a secret, revoke the secret first, as in the [leaked key runbook](leaked-key-runbook.md). Then stop copying it in. Deleting it in a later step does not help. If the build needs it, use a [build secret](https://docs.docker.com/build/building/secrets/), which is not stored in the image.
+
+### What the stored report leaves out
+
+Trivy masks the secret it matched, but its report quotes the lines around it and copies `ENV` and `ARG` values in full. `scripts/scan.sh` keeps only the fields it names, before the report is written to disk. The rule, file and line remain.
+
+### The gate cannot tell that this search ran
+
+**For an image with no secrets, Trivy writes the same report whether or not it searched for them.** I compared the two. The gate therefore cannot notice if the search is switched off. A test checks that `scripts/scan.sh` asks for it, and review has to protect both.
+
 ## Exceptions
 
 An exception accepts one known finding for a limited time:
