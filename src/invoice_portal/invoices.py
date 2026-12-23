@@ -30,11 +30,15 @@ def find_invoice(invoice_id: int) -> sqlite3.Row:
 @bp.get("")
 def search() -> ResponseReturnValue:
     q = request.args.get("q", "")
-    sql = (
-        "SELECT * FROM invoices WHERE customer_id = ? AND description LIKE '%" + q + "%'"
-        " ORDER BY due_on DESC"
+    rows = (
+        get_db()
+        .execute(
+            "SELECT * FROM invoices WHERE customer_id = ? AND description LIKE ?"
+            " ORDER BY due_on DESC",
+            (current_user().customer_id, f"%{q}%"),
+        )
+        .fetchall()
     )
-    rows = get_db().execute(sql, (current_user().customer_id,)).fetchall()
     return render_template("invoices.html", invoices=rows, q=q, user=current_user())
 
 
