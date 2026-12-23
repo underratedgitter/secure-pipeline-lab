@@ -1,6 +1,6 @@
 [gate]
 # "report" always passes and only lists findings; "enforce" fails on blocking ones.
-mode = "report"
+mode = "enforce"
 block = ["critical", "high"]
 warn = ["medium"]
 # Trivy findings with no fixed version yet warn instead of blocking.
