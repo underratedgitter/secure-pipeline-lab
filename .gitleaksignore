@@ -1,0 +1,3 @@
+# The planted payment signing key, removed from the code but still in history.
+# It never protected anything, so there is nothing to revoke.
+b3d18ae9030eaa22cf833875f26072c3943d0986:src/invoice_portal/payments.py:generic-api-key:6

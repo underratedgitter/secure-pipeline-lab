@@ -16,7 +16,7 @@
 {% for note in notes %}
 <article>
   <p class="meta">{{ note.author }}, {{ note.created_at }} UTC</p>
-  <div>{{ note.body | safe }}</div>
+  <div>{{ note.body }}</div>
 </article>
 {% else %}
 <p>No notes yet.</p>
