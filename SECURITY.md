@@ -1,10 +1,10 @@
 # Security
 
-**This app is vulnerable on purpose. Do not deploy it, expose it to a network or put real data in it.**
+**This is a demo app whose early commits are vulnerable on purpose. Do not deploy it, expose it to a network or put real data in it.**
 
-It exists to test a security pipeline. It was built with a SQL injection, a stored cross-site scripting flaw and a hardcoded signing key, all listed in the [README](README.md#the-planted-flaws). The key is random and has never protected anything. Ledgerline, its customers and its invoices are fictional.
+It exists to test a security pipeline. It was built with a SQL injection, a stored cross-site scripting flaw and a hardcoded signing key, all listed in the [README](README.md#the-planted-flaws) and since fixed on `main`. The key is random and has never protected anything. Ledgerline, its customers and its invoices are fictional.
 
-Fixing those three flaws does not make the app ready for production.
+Those fixes do not make the app ready for production.
 
 ## Reporting a problem
 
