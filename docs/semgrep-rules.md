@@ -2,7 +2,7 @@
 
 I wrote three rules in [security/semgrep](../security/semgrep). **A clean scan means that none of the patterns below were found, not that the code is safe.**
 
-Each rule has a sample file next to it with the same name. Before the `sast` scan reads the code, [check_semgrep_rules.py](../security/check_semgrep_rules.py) runs Semgrep's rule tests and fails the build unless all three rules were tested on their own sample and matched it. It then scans templates it generates: very long tags, tags that never close, and an `.xhtml` file. In the samples:
+Each rule has a sample file next to it with the same name. Before the `sast` scan reads the code, [check_semgrep_rules.py](../security/check_semgrep_rules.py) runs Semgrep's rule tests and fails the build unless all three rules were tested on their own sample and matched it. It refuses a `paths` limit in the two Python rules, because Semgrep's rule tests ignore it: the rule would pass and then skip the code. It then scans templates it generates, within a time limit: very long tags, tags that never close, and an `.xhtml` file. In the samples:
 
 - `ruleid` marks a line the rule must report.
 - `ok` marks a line it must not report.
@@ -26,7 +26,7 @@ It cannot see:
 It can report safe code:
 
 - A list of `?` placeholders put into the query with an f-string or `+` looks the same as a value.
-- A number written inside an f-string, such as `f"LIMIT {10}"`. In `format`, `replace` and `join`, a plain number or `str(2)` is not reported.
+- A number written inside an f-string, such as `f"LIMIT {10}"`. In `format`, `replace` and `join`, only unsigned digits such as `10`, or `str(10)` written without spaces, are not reported. `-1`, `1.5` and `str( 10 )` are.
 
 ## unescaped-markup
 
@@ -38,7 +38,7 @@ It cannot see:
 - Classes with their own `__html__` method, which Jinja also trusts.
 - `Markup` passed to any other function, or kept in a list or dictionary and called from there.
 
-It can report safe code: `map(Markup, parts)` is reported even when `parts` is a variable holding only constant strings. A list or tuple of plain strings written inside the call is not.
+It can report safe code: `map(Markup, parts)` is reported even when `parts` is a variable holding only constant strings. A list or tuple written inside the call is not reported if it holds only simple string literals: single or double quotes, no prefix such as `r`, no backslash and no comment in the list.
 
 ## unescaped-template-output
 
@@ -53,6 +53,8 @@ It cannot see:
 - Templates written inside Python strings, or Jinja's optional line statements and custom delimiters.
 - Templates with other file extensions. Flask does not escape those by default, and that includes `.jinja`, `.jinja2` and `.j2`. The rule reads these three, but it does not warn that escaping is off.
 - Values placed where HTML escaping does not help, such as inside a `<script>` or an unquoted attribute.
+
+It can report safe code: a filter name that starts with a separate `"safe"`, such as `map("safe" ~ "_label.more")`. It is not reported if the name ends with one more quoted string of only letters, digits and underscores, such as `map("safe" ~ "_label")`.
 
 ## All three
 

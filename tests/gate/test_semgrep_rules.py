@@ -32,7 +32,7 @@ def sample_report(*rules: str) -> check_semgrep_rules.TestReport:
                     rule: {
                         "passed": True,
                         "matches": {
-                            f"/src/{RULES / SAMPLES[rule]}": {
+                            str(Path.cwd() / RULES / SAMPLES[rule]): {
                                 "expected_lines": [2, 4],
                                 "reported_lines": [2, 4],
                             }
@@ -75,6 +75,9 @@ def test_an_empty_test_run_fails() -> None:
         ("[2, 4]", "[]", "did not test"),
         ('"config_with_errors": []', '"config_with_errors": ["bad"]', "rule file error: bad"),
         ("unescaped-markup.py", "another.py", "another.py is not listed in SAMPLES"),
+        ("semgrep/unescaped-markup", "semgrep/nested/unescaped-markup", "did not test"),
+        ("semgrep/unescaped-markup.py", "semgrep/nested/unescaped-markup.py", "did not test"),
+        ("semgrep/unescaped-markup.yaml", "semgrep/nested/unescaped-markup.yaml", "did not test"),
     ],
 )
 def test_a_wrong_sample_result_fails(old: str, new: str, expected: str) -> None:
@@ -86,21 +89,67 @@ def test_a_wrong_sample_result_fails(old: str, new: str, expected: str) -> None:
     assert any(expected in problem for problem in problems)
 
 
+@pytest.mark.parametrize("rule", ["sql-string-building", "unescaped-markup"])
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("    severity:", '    paths: {include: ["never/*.py"]}\n    severity:'),
+        ("    severity:", '    "paths" :\n      exclude: ["src/"]\n    severity:'),
+        ("  - id:", "  - paths:\n      exclude: [src/]\n    id:"),
+    ],
+)
+def test_a_python_rule_limited_to_some_paths_fails(
+    tmp_path: Path, rule: str, old: str, new: str
+) -> None:
+    rules = tmp_path / "rules"
+    shutil.copytree(ROOT / RULES, rules)
+    assert check_semgrep_rules.path_limit_problems(rules) == []
+    content = (rules / f"{rule}.yaml").read_text(encoding="utf-8")
+    assert old in content
+
+    (rules / f"{rule}.yaml").write_text(content.replace(old, new, 1), encoding="utf-8")
+
+    assert check_semgrep_rules.path_limit_problems(rules) == [
+        f"{rule}.yaml must not use paths: its sample would pass while it skips code"
+    ]
+
+
 def test_generated_templates_must_be_reported_exactly(tmp_path: Path) -> None:
     unsafe = check_semgrep_rules.write_templates(tmp_path)
     harmless = {path.name for path in tmp_path.iterdir()} - unsafe
     found: list[check_semgrep_rules.Finding] = [{"path": f"/tmp/{name}"} for name in unsafe]
+    scanned = [f"/tmp/{name}" for name in (*unsafe, "long-harmless.html")]
 
     assert "page.xhtml" in unsafe
     assert harmless == {"page.txt", "long-harmless.html"}
-    assert not check_semgrep_rules.template_problems({"results": found, "errors": []}, unsafe)
+    assert not check_semgrep_rules.template_problems(
+        {"results": found, "errors": [], "paths": {"scanned": scanned}}, unsafe
+    )
     assert check_semgrep_rules.template_problems(
-        {"results": [{"path": "/tmp/page.txt"}], "errors": ["timeout"]}, {"page.xhtml"}
+        {
+            "results": [{"path": "/tmp/page.txt"}],
+            "errors": ["timeout"],
+            "paths": {"scanned": ["/tmp/page.txt"]},
+        },
+        {"page.xhtml"},
     ) == [
         "scan error: timeout",
+        "generated long-harmless.html was not scanned",
+        "generated page.xhtml was not scanned",
         "generated page.xhtml was not reported",
         "generated page.txt was wrongly reported",
     ]
+
+
+def test_a_scan_that_takes_too_long_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    slow = tmp_path / "semgrep"
+    slow.write_text("#!/bin/sh\nexec sleep 20\n", encoding="utf-8")
+    slow.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(check_semgrep_rules, "SECONDS_ALLOWED", 0.1)
+
+    with pytest.raises(SystemExit, match="took longer than"):
+        check_semgrep_rules.semgrep("--test")
 
 
 def run_sast(root: Path, rule_check_status: int) -> tuple[int, list[str]]:

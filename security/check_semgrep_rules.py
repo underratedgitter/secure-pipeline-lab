@@ -4,6 +4,7 @@ Exit codes: 0 every rule works, 1 a rule, a sample or a generated template is wr
 """
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,12 @@ SAMPLES = {
     "unescaped-template-output": "unescaped-template-output.html",
 }
 
+# Semgrep's own --timeout cannot stop a slow regex. A run takes a few seconds, so this limit fails
+# only on a rule that has become very slow, not on a busy machine.
+SECONDS_ALLOWED = 120.0
+
 UNSAFE = "{{ body | safe }}"
+HARMLESS = "long-harmless.html"
 # Repeated tag openings that never close, and how often. A rule that retries from every opening
 # loses the unsafe first line of these files without an error, or takes far too long.
 MALFORMED = {
@@ -36,6 +42,8 @@ MALFORMED = {
     "comment": ("{#", 60_000),
     "quote": ('{{\\"', 30_000),
 }
+# Jinja ignores these spaces. A rule that retries from each of them takes minutes.
+SPACES = '{{ bodies | map("safe"' + " " * 800_000 + ") }}"
 LONG = {"names": "a ~ ", "strings": '"}} | safe" ~ ', "filters": "a|trim ~ "}
 LONG_REPEATS = 10_000
 
@@ -64,9 +72,24 @@ class Finding(TypedDict):
     path: str
 
 
+class ScannedPaths(TypedDict):
+    scanned: list[str]
+
+
 class ScanReport(TypedDict):
     results: list[Finding]
     errors: list[object]
+    paths: ScannedPaths
+
+
+def path_limit_problems(rules: Path) -> list[str]:
+    """`semgrep --test` ignores `paths`, so a limited rule could pass and never read the code."""
+    return [
+        f"{path.name} must not use paths: its sample would pass while it skips code"
+        for path in sorted(rules.rglob("*.yaml"))
+        if path.name != TEMPLATE_RULE.name
+        and re.search(r"\bpaths\b[\"']?\s*:", path.read_text(encoding="utf-8"))
+    ]
 
 
 def sample_problems(report: TestReport) -> list[str]:
@@ -80,28 +103,32 @@ def sample_problems(report: TestReport) -> list[str]:
                 name = Path(sample).name
                 expected, reported = set(lines["expected_lines"]), set(lines["reported_lines"])
                 if expected:
-                    ran.add((Path(config).name, rule, name))
+                    ran.add((config, rule, sample))
                 if not check["passed"] or expected != reported:
                     problems.append(
                         f"{name}: {rule} missed lines {sorted(expected - reported)}"
                         f" and wrongly reported lines {sorted(reported - expected)}"
                     )
-    wanted = {(f"{rule}.yaml", rule, sample) for rule, sample in SAMPLES.items()}
-    problems += [f"{sample} did not test {rule}" for _, rule, sample in sorted(wanted - ran)]
+    # Semgrep writes rule paths as they were given and sample paths in full.
+    wanted = {
+        (str(RULES / f"{rule}.yaml"), rule, str(Path.cwd() / RULES / sample))
+        for rule, sample in SAMPLES.items()
+    }
+    problems += [f"{SAMPLES[rule]} did not test {rule}" for _, rule, _ in sorted(wanted - ran)]
     problems += [f"{sample} is not listed in SAMPLES" for _, _, sample in sorted(ran - wanted)]
     return problems
 
 
 def write_templates(folder: Path) -> set[str]:
     """Write the generated templates and return the names the rule must report."""
-    unsafe = {"page.xhtml": UNSAFE}
+    unsafe = {"page.xhtml": UNSAFE, "long-spaces.html": SPACES}
     for name, (part, count) in MALFORMED.items():
         unsafe[f"malformed-{name}.html"] = f"{UNSAFE}\n{part * count}x"
     for name, part in LONG.items():
         unsafe[f"long-{name}.html"] = f"{{{{ {part * LONG_REPEATS}body | safe }}}}"
     harmless = {
         "page.txt": UNSAFE,
-        "long-harmless.html": f"{{{{ {LONG['strings'] * LONG_REPEATS}body }}}}",
+        HARMLESS: f"{{{{ {LONG['strings'] * LONG_REPEATS}body }}}}",
     }
     for name, content in (unsafe | harmless).items():
         (folder / name).write_text(content, encoding="utf-8")
@@ -110,7 +137,11 @@ def write_templates(folder: Path) -> set[str]:
 
 def template_problems(report: ScanReport, unsafe: set[str]) -> list[str]:
     found = {Path(finding["path"]).name for finding in report["results"]}
+    scanned = {Path(path).name for path in report["paths"]["scanned"]}
     problems = [f"scan error: {error}" for error in report["errors"]]
+    problems += [
+        f"generated {name} was not scanned" for name in sorted((unsafe | {HARMLESS}) - scanned)
+    ]
     problems += [f"generated {name} was not reported" for name in sorted(unsafe - found)]
     problems += [f"generated {name} was wrongly reported" for name in sorted(found - unsafe)]
     return problems
@@ -118,7 +149,16 @@ def template_problems(report: ScanReport, unsafe: set[str]) -> list[str]:
 
 def semgrep(*arguments: str | Path) -> str:
     command = ["semgrep", "scan", "--json", "--metrics", "off", "--disable-version-check"]
-    done = subprocess.run([*command, *arguments], capture_output=True, text=True, check=False)
+    try:
+        done = subprocess.run(
+            [*command, *arguments],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=SECONDS_ALLOWED,
+        )
+    except subprocess.TimeoutExpired:
+        sys.exit(f"check_semgrep_rules.py: Semgrep took longer than {SECONDS_ALLOWED:.0f} seconds")
     if not done.stdout:
         sys.exit(f"check_semgrep_rules.py: Semgrep wrote no report\n{done.stderr}")
     return done.stdout
@@ -126,11 +166,10 @@ def semgrep(*arguments: str | Path) -> str:
 
 def main() -> int:
     samples: TestReport = json.loads(semgrep("--test", "--config", RULES, RULES))
-    problems = sample_problems(samples)
+    problems = path_limit_problems(RULES) + sample_problems(samples)
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         unsafe = write_templates(folder)
-        # Far more time than the rule needs, so that a slow machine does not fail the build.
         templates: ScanReport = json.loads(
             semgrep("--timeout", "30", "--config", TEMPLATE_RULE, folder)
         )

@@ -16,7 +16,7 @@ rules:
     pattern-regex: |-
       (?xs)
       (?(DEFINE)
-        (?<concat> \s*~?\s* ["']\w+["'] \s*[,)] )
+        (?<concat> \s*+(?:~\s*+)?+ ["']\w+["'] \s*[,)] )
         (?<unsafe> \|\s* (?: safe\b | map\s*\(\s*["']safe["'](?!(?&concat)) ) )
         (?<string> "(?:[^"\\]|\\.)*+"?+ | '(?:[^'\\]|\\.)*+'?+ )
         (?<item> (?&string) | \{(?&item)*+\}?+ | [^"'{}%|]++ | %(?!\}) | (?!(?&unsafe))\| )
