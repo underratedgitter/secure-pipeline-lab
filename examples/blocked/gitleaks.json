@@ -1,0 +1,10 @@
+[
+  {
+    "RuleID": "generic-api-key",
+    "StartLine": 12,
+    "Match": "REDACTED",
+    "Secret": "REDACTED",
+    "File": "src/example_shop/payments.py",
+    "Commit": "0123456789abcdef0123456789abcdef01234567"
+  }
+]

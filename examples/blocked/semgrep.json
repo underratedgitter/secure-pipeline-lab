@@ -1,0 +1,13 @@
+{
+  "results": [
+    {
+      "check_id": "security.semgrep.sql-string-building",
+      "path": "src/example_shop/orders.py",
+      "start": { "line": 34, "col": 5 },
+      "extra": { "severity": "ERROR" }
+    }
+  ],
+  "errors": [],
+  "paths": { "scanned": ["src/example_shop/orders.py", "src/example_shop/payments.py"] },
+  "skipped_rules": []
+}
