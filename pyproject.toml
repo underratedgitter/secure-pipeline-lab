@@ -25,7 +25,7 @@ select = ["ANN", "B", "C4", "E", "F", "I", "PTH", "RUF", "SIM", "UP", "W"]
 [tool.mypy]
 strict = true
 python_version = "3.13"
-files = ["src", "tests", "security/gate.py"]
+files = ["src", "tests", "security/gate.py", "security/check_semgrep_rules.py"]
 mypy_path = ["src", "security"]
 explicit_package_bases = true
 

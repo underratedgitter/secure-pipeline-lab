@@ -55,8 +55,12 @@ semgrep() {
 }
 
 scan_sast() {
-  semgrep scan --test --metrics off --config security/semgrep security/semgrep >&2
-  semgrep scan --metrics off --disable-version-check --json --exclude security/semgrep \
+  docker run --rm --network none --volume "$PWD:/src:ro" --workdir /src \
+    "$SEMGREP" python3 security/check_semgrep_rules.py >&2
+  semgrep scan --metrics off --disable-version-check --json \
+    --exclude /security/semgrep/sql-string-building.py \
+    --exclude /security/semgrep/unescaped-markup.py \
+    --exclude /security/semgrep/unescaped-template-output.html \
     --config p/python --config p/flask --config p/owasp-top-ten \
     --config p/dockerfile --config p/github-actions --config security/semgrep \
     . >"$work/report"

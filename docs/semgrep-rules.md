@@ -2,17 +2,17 @@
 
 I wrote three rules in [security/semgrep](../security/semgrep). **A clean scan means that none of the patterns below were found, not that the code is safe.**
 
-Each rule has a sample file next to it with the same name. The `sast` scan runs Semgrep's rule tests on the samples before it scans the code, so a rule that stops matching fails the build. In the samples:
+Each rule has a sample file next to it with the same name. Before the `sast` scan reads the code, [check_semgrep_rules.py](../security/check_semgrep_rules.py) runs Semgrep's rule tests and fails the build unless all three rules were tested on their own sample and matched it. It then scans templates it generates: very long tags, tags that never close, and an `.xhtml` file. In the samples:
 
 - `ruleid` marks a line the rule must report.
 - `ok` marks a line it must not report.
 - `todoruleid` marks a known miss, and `todook` a known false alarm. Semgrep does not fail on either.
 
-The samples are never imported, run or deployed. Only the `security/semgrep` folder is left out of the code scan, because its samples are vulnerable on purpose.
+The samples are vulnerable on purpose. Nothing in this repository imports, runs or deploys them, but no check stops someone from importing one later. The code scan leaves out those three files by name, so it still reads any other file put in `security/semgrep`.
 
 ## sql-string-building
 
-Reports SQL built from a non-constant string and passed to `execute`, `executemany` or `executescript`. It covers `+`, `+=`, `%`, f-strings, `format`, `format_map`, `replace`, `join` and `string.Template`. It also follows a method saved in a variable, called on the `sqlite3` class or fetched with `getattr`.
+Reports SQL built from a non-constant string and passed to `execute`, `executemany` or `executescript`. It covers `+`, `+=`, `%`, f-strings (also with a conversion or format, such as `{q!s:>12}`), `format`, `format_map`, `replace`, `join` and `string.Template`. It also follows a method saved in a variable, called on the `sqlite3` class or fetched with `getattr`.
 
 It cannot see:
 
@@ -23,17 +23,22 @@ It cannot see:
 - `query=` style keyword arguments. `sqlite3` refuses them, but some other database libraries accept them.
 - Two upper-case names joined with `+`. The rule takes them to be imported constants.
 
-It can report safe code: a list of `?` placeholders put into the query with an f-string or `+` looks the same as a value.
+It can report safe code:
+
+- A list of `?` placeholders put into the query with an f-string or `+` looks the same as a value.
+- A number written inside an f-string, such as `f"LIMIT {10}"`. In `format`, `replace` and `join`, a plain number or `str(2)` is not reported.
 
 ## unescaped-markup
 
-Reports a non-constant value passed to `Markup`, by position or as `object=`. It covers import aliases, `Markup` saved in a variable, `map(Markup, ...)`, Jinja's `do_mark_safe`, and `Markup` registered as a template filter.
+Reports a non-constant value passed to `Markup`, by position or as `object=`. It covers import aliases, `Markup` saved in a variable, `map(Markup, ...)`, Jinja's `do_mark_safe` (also as `value=`), and `Markup` registered as a template filter.
 
 It cannot see:
 
 - Subclasses of `Markup`, or `functools.partial(Markup)`.
 - Classes with their own `__html__` method, which Jinja also trusts.
 - `Markup` passed to any other function, or kept in a list or dictionary and called from there.
+
+It can report safe code: `map(Markup, parts)` is reported even when `parts` is a variable holding only constant strings. A list or tuple of plain strings written inside the call is not.
 
 ## unescaped-template-output
 
@@ -42,7 +47,8 @@ Reports the `safe` filter, `map("safe")` and any `autoescape` block whose value 
 It cannot see:
 
 - Values that Python already marked as safe, or a custom filter that marks them.
-- A filter whose name is in a variable or split up, such as `map(name)` or `map("sa" "fe")`.
+- A filter whose name is in a variable, split up or written with escapes, such as `map(name)`, `map("sa" "fe")` or `map("sa\x66e")`.
+- Some files that Jinja refuses to load, such as one with thousands of tags that never close. Semgrep can then drop every finding in the file without an error. Jinja cannot render such a file, so nothing in it reaches a browser.
 - Escaping turned off in Python, such as `app.jinja_env.autoescape = False`.
 - Templates written inside Python strings, or Jinja's optional line statements and custom delimiters.
 - Templates with other file extensions. Flask does not escape those by default, and that includes `.jinja`, `.jinja2` and `.j2`. The rule reads these three, but it does not warn that escaping is off.
