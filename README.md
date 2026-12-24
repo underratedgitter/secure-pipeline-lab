@@ -104,10 +104,10 @@ Each flaw has a test in [tests/security](tests/security/test_planted_flaws.py) t
 | --- | --- | --- |
 | Pipeline added in `report` mode | [#2](https://github.com/underratedgitter/secure-pipeline-lab/pull/2) | [Passes, lists 4 findings that would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51247151698) |
 | Switch to `enforce` | [#3](https://github.com/underratedgitter/secure-pipeline-lab/pull/3) | [Blocked: 4 findings](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51247440133) |
-| Fix the SQL injection | [#5](https://github.com/underratedgitter/secure-pipeline-lab/pull/5) | [Passes in `report` mode, lists the other 2](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248007632) |
-| Fix the stored XSS | [#6](https://github.com/underratedgitter/secure-pipeline-lab/pull/6) | [Passes in `report` mode, lists the other 3](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248021975) |
-| Fix the hardcoded key | [#7](https://github.com/underratedgitter/secure-pipeline-lab/pull/7) | [Passes in `report` mode, lists the other 3](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248036503) |
-| Same key fix, updated with the two merged fixes | [#7](https://github.com/underratedgitter/secure-pipeline-lab/pull/7) | [Passes in `report` mode, lists none](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248333555) |
+| Fix the SQL injection | [#5](https://github.com/underratedgitter/secure-pipeline-lab/pull/5) | [Passes in `report` mode, the other 2 would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248007632) |
+| Fix the stored XSS | [#6](https://github.com/underratedgitter/secure-pipeline-lab/pull/6) | [Passes in `report` mode, the other 3 would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248021975) |
+| Fix the hardcoded key | [#7](https://github.com/underratedgitter/secure-pipeline-lab/pull/7) | [Passes in `report` mode, the other 3 would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248036503) |
+| Same key fix, updated with the two merged fixes | [#7](https://github.com/underratedgitter/secure-pipeline-lab/pull/7) | [Passes in `report` mode, nothing would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248333555) |
 | Same `enforce` pull request, updated with all three fixes | [#3](https://github.com/underratedgitter/secure-pipeline-lab/pull/3) | [Passes, merged](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248529885) |
 
 Each fix has its own branch, so its first run still lists the flaws that the other branches fix. Pull request #7 was the last fix to merge. By then #5 and #6 were in `main` and its branch had been updated from `main`, so its last run had nothing left to block.
