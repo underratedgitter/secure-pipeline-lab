@@ -54,6 +54,7 @@ class Finding:
     line: int | None = None
     detail: str = ""
     unfixed: bool = False
+    secret: bool = False
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,9 @@ class Policy:
     def decide(self, finding: Finding, today: date) -> Decision:
         if any(exception.covers(finding, today) for exception in self.exceptions):
             return Decision.EXCEPTED
+        # Trivy rates a secret by its format, which does not say what the secret opens.
+        if finding.secret:
+            return Decision.BLOCK
         if finding.severity in self.block:
             return Decision.WARN if finding.unfixed and self.ignore_unfixed else Decision.BLOCK
         return Decision.WARN if finding.severity in self.warn else Decision.PASS
@@ -262,11 +266,19 @@ def parse_semgrep(report: Json) -> list[Finding]:
 
 def parse_trivy(report: Json) -> list[Finding]:
     results = as_objects(as_object(report, "report").get("Results"), "Results")
-    if not results:
-        raise BadInputError("nothing was scanned")
+    if all(result.get("Class") == "secret" for result in results):
+        raise BadInputError("no packages were scanned")
     findings: list[Finding] = []
     for result in results:
         target = text(result, "Target")
+        kind = result.get("Class", "os-pkgs")
+        if kind not in ("os-pkgs", "lang-pkgs", "secret"):
+            raise BadInputError("a result has an unknown class")
+        # Trivy lists secrets in results of their own, and gives none for an image without any.
+        if (kind == "secret") != ("Secrets" in result) or (
+            kind == "secret" and (not result["Secrets"] or "Vulnerabilities" in result)
+        ):
+            raise BadInputError("a secret result is incomplete")
         for vuln in as_objects(result.get("Vulnerabilities", []), "Vulnerabilities"):
             fixed = text(vuln, "FixedVersion") if vuln.get("FixedVersion") else None
             findings.append(
@@ -288,6 +300,7 @@ def parse_trivy(report: Json) -> list[Finding]:
                     rule=text(secret, "RuleID"),
                     path=target,
                     line=line_number(secret, "StartLine"),
+                    secret=True,
                 )
             )
     return findings
