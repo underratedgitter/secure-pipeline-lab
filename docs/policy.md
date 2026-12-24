@@ -47,7 +47,7 @@ I tested what it catches on 24 December 2026, with Trivy 0.77.0, throwaway image
 **It catches**, if the secret has a format Trivy knows, such as a GitHub token, an AWS access key ID or a private key:
 
 - a secret in a file, **also when a later layer deletes or overwrites that file**. The secret is still in the earlier layer, and anyone with the image can read it there.
-- a secret in an `ENV` or `ARG` value, or in the text of a `RUN` command. The summary shows these at `/ledgerline-scan.tar`, because they are in the image's settings and not in a file.
+- a secret in an `ENV` or `ARG` value, or in the text of a `RUN` command. The summary shows these at `image settings`, because they are not in a file.
 
 **It misses:**
 
@@ -57,13 +57,37 @@ I tested what it catches on 24 December 2026, with Trivy 0.77.0, throwaway image
 - **Binary files**, apart from compiled Python.
 - **Build stages that are not copied into the final image.** The secret is not in this image, but it can be in the build cache.
 
-Trivy sets the severity by rule. The three formats named above block. More than half of its rules are medium or low, including Slack webhooks and SendGrid tokens, so those warn or are only counted.
+**Any secret found in the image blocks, whatever severity Trivy gives it.** Trivy rates a secret by its format. More than half of its rules are medium or low, including SendGrid tokens, but the format does not say what a secret opens. The summary still shows Trivy's severity.
 
 When it finds a secret, revoke the secret first, as in the [leaked key runbook](leaked-key-runbook.md). Then stop copying it in. Deleting it in a later step does not help. If the build needs it, use a [build secret](https://docs.docker.com/build/building/secrets/), which is not stored in the image.
 
 ### What the stored report leaves out
 
-Trivy masks the secret it matched, but its report quotes the lines around it and copies `ENV` and `ARG` values in full. `scripts/scan.sh` keeps only the fields it names, before the report is written to disk. The rule, file and line remain.
+Trivy masks the secret it matched, but its report quotes the lines around it and copies `ENV` and `ARG` values in full. A file name can be a secret too, for example after `COPY settings.ini /app/$TOKEN`. So `scripts/scan.sh` builds the stored report from a short list of checked fields, and a finding in the image has no path:
+
+- A secret keeps its rule, severity, line and a location: `image layer 7`, counted from 1 at the bottom of the image, or `image settings`.
+- A CVE keeps its ID, severity, package name, fixed version and layer. The installed version is left out. A package name that looks more like a key is shown as `unusual-name`.
+
+If a report is incomplete or a value has an unexpected form, the scan fails and stores nothing. The gate also rejects a partial result, such as a secret result with no list of secrets, and exits 2.
+
+### From a finding to the file
+
+Check out the commit that was scanned and run the image scan on your own machine, with a file for the details:
+
+```sh
+SCAN_LOG=/tmp/scan.log scripts/scan.sh image
+grep '^image ' /tmp/scan.log
+```
+
+Each line starts with the location from the gate summary and ends with the real path, such as `image layer 7:2 sendgrid-api-token /app/settings.ini`. CVE lines also give the installed version. For `image settings`, look at the `ENV`, `ARG` and `RUN` lines in the Dockerfile. The line number there refers to Trivy's own copy of the settings.
+
+A secret that exists only in the CI build will not be in your local image. In that case, look at what the CI build adds in that layer.
+
+**The log can hold secrets.** Keep it outside the repository, do not share it, and delete it when you are done.
+
+### Build and scanner output is hidden
+
+Docker prints expanded file names and `RUN` output while it builds, and scanners can quote what they read. `scripts/scan.sh` hides all of this for every scan, whether it passes or fails. A failed scan names the step that failed, such as `building the image`, and prints the `SCAN_LOG` command that shows the details locally. Do not set `SCAN_LOG` in CI.
 
 ### The gate cannot tell that this search ran
 
@@ -83,7 +107,7 @@ expires = 2027-01-31
 ```
 
 - All five fields are required. Leaving one out, or adding another, fails the gate with exit 2.
-- `tool`, `rule` and `path` must match the finding exactly. There are no wildcards. Copy `rule` and `path` from the gate summary, without the line number.
+- `tool`, `rule` and `path` must match the finding exactly. There are no wildcards. Copy `rule` and `path` from the gate summary, without the line number. For the image, `path` is the location, such as `image layer 1`.
 - `expires` is a date without quotes. The exception works through that day, in UTC, and stops the day after. The finding then blocks again and the summary lists the exception as expired.
 - A covered finding still appears in the summary, marked `excepted`.
 
@@ -93,7 +117,9 @@ Expiry turns "ignore this" into "decide again by this date". Renewing takes a pu
 
 An exception matches a rule in a file, not a single line or commit. One for gitleaks on `src/invoice_portal/payments.py` would also hide a new key committed to that file later. This matters because gitleaks scans the full history, so a removed key is still reported after the fix.
 
-For that case I use [.gitleaksignore](../.gitleaksignore), which names one commit, file, rule and line. A new key in the same file still blocks. The cost is that an entry never expires and the finding no longer appears in the gate summary, so add one only after the key is revoked, as described in the [leaked key runbook](leaked-key-runbook.md).
+An exception for a secret in the image is broader still. It covers every secret of that rule in the layer, and layer numbers shift when the Dockerfile gains a step. Remove the secret instead.
+
+For a removed key that gitleaks still reports, I use [.gitleaksignore](../.gitleaksignore), which names one commit, file, rule and line. A new key in the same file still blocks. The cost is that an entry never expires and the finding no longer appears in the gate summary, so add one only after the key is revoked, as described in the [leaked key runbook](leaked-key-runbook.md).
 
 ## Known limit
 

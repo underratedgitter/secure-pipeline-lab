@@ -13,7 +13,7 @@ flowchart LR
     pr --> secrets["secrets<br/>gitleaks, full history"]
     pr --> sast["sast<br/>Semgrep"]
     pr --> deps["deps<br/>Trivy on uv.lock"]
-    pr --> image["image<br/>Trivy on the container"]
+    pr --> image["image<br/>Trivy on the container: CVEs and secrets"]
     pr --> dast["dast<br/>ZAP baseline on the running app"]
     secrets --> gate{"gate.py"}
     sast --> gate
@@ -91,6 +91,7 @@ Each flaw has a test in [tests/security](tests/security/test_planted_flaws.py) t
 | --- | --- |
 | Critical or high | Blocks |
 | Critical or high from Trivy with no fixed version | Warns |
+| Any secret found in the container image, whatever its severity | Blocks |
 | Medium | Warns |
 | Low or info | Counted only |
 | Covered by an exception that has not expired | Listed, does not block |
@@ -151,7 +152,7 @@ You need:
 - [uv](https://docs.astral.sh/uv/), for the checks and the gate.
 - Docker, running, for the scans and the app.
 - Bash and OpenSSL, for the scans. The app command below uses OpenSSL too.
-- jq, only for the [leaked key runbook](docs/leaked-key-runbook.md).
+- jq, for the image scan and the [leaked key runbook](docs/leaked-key-runbook.md).
 
 Checks:
 
@@ -200,6 +201,7 @@ Open <http://localhost:8000> and sign in as `amira@harbour.example` or `lena@pin
 | The planted key stays in Git history after the fix, so [.gitleaksignore](.gitleaksignore) skips that one commit and line. | Revoke the key first, then follow the [leaked key runbook](docs/leaked-key-runbook.md). |
 | ZAP does not sign in, so pages behind the login get no dynamic scan. | Run an authenticated scan against staging, plus manual testing. |
 | Semgrep registry rules and Trivy's vulnerability data are fetched at scan time, so the same commit can give a different result later. | Mirror and version the rules. Keep vulnerability data fresh on purpose. |
+| The image scan misses random keys and files in the base image, and the gate cannot tell that the secret search ran. | Search for secrets with a second tool, and require review of `scripts/`. |
 | Trivy skips development-only packages in the lockfile. | Scan them too, because they run on developer machines and in CI. |
 | Actions, container images and packages are updated by hand. The scans flag known CVEs in packages and the app image, but not outdated versions. | Use an update tool such as Renovate, which can also match versions in scripts. |
 | Findings live in build summaries and short-lived artifacts. | Send them to a tracker with owners and deadlines. |
