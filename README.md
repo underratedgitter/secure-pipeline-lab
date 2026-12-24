@@ -8,7 +8,7 @@ Ledgerline is a fictional B2B invoicing company whose customers read and pay inv
 
 ```mermaid
 flowchart LR
-    dev["Commit<br/>pre-commit: gitleaks, ruff"] --> pr["Pull request"]
+    dev["Commit<br/>optional pre-commit hook: gitleaks, ruff"] --> pr["Pull request"]
     pr --> checks["CI<br/>ruff, mypy, pytest"]
     pr --> secrets["secrets<br/>gitleaks, full history"]
     pr --> sast["sast<br/>Semgrep"]
@@ -25,9 +25,51 @@ flowchart LR
     gate -->|"exit 1 or 2"| fail["Gate fails"]
 ```
 
-The scanners only report. One script, [security/gate.py](security/gate.py), reads all five reports and applies one policy. The same scans run on pull requests, on pushes to `main` and every Monday, because new CVEs appear without a code change.
+The scanners only report. One script, [security/gate.py](security/gate.py), reads all five reports and applies one policy. The same scans run on pull requests and on pushes to `main`. They are also scheduled for every Monday, because new CVEs appear without a code change.
 
 Failing the gate stops a merge because `main` is protected and requires the `gate` and `checks` checks, for admins too. That is a GitHub setting, not something in these files.
+
+## See it block something
+
+This takes a minute or two and needs only Git, a Unix shell and [uv](https://docs.astral.sh/uv/), which downloads Python 3.13 if you don't have it. Start with a full clone:
+
+```sh
+git clone https://github.com/underratedgitter/secure-pipeline-lab.git
+cd secure-pipeline-lab
+```
+
+Then run the gate on the example reports:
+
+```sh
+uv run --no-project python security/gate.py --reports examples/blocked --policy security/policy.toml
+echo "exit code: $?"
+```
+
+**The input is an example.** The five small reports in [examples/blocked](examples/blocked) are invented, about a shop that does not exist. The gate and the policy are the real ones that CI uses. You should see:
+
+```text
+## Security gate
+
+**BLOCKED: 2 blocking finding(s)**
+
+| Report | Critical | High | Medium | Low | Info |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| gitleaks.json | 1 | 0 | 0 | 0 | 0 |
+| semgrep.json | 0 | 1 | 0 | 0 | 0 |
+| trivy-deps.json | 0 | 0 | 0 | 0 | 0 |
+| trivy-image.json | 0 | 1 | 0 | 0 | 0 |
+| zap.json | 0 | 0 | 0 | 0 | 0 |
+
+| Decision | Severity | Tool | Rule | Location | Detail |
+| --- | --- | --- | --- | --- | --- |
+| block | critical | gitleaks | `generic-api-key` | `src/example_shop/payments.py:12` | `commit 01234567` |
+| block | high | semgrep | `security.semgrep.sql-string-building` | `src/example_shop/orders.py:34` |  |
+| warn | high | trivy | `CVE-2026-00000` | `example-shop (debian)` | `example-lib 1.0.0, no fix available` |
+
+exit code: 1
+```
+
+The hardcoded key and the SQL injection block. The CVE is high too, but it only warns because it has no fixed version. In CI, exit code 1 fails the `gate` check. To see the gate block real scan results, open the [blocked run of pull request #3](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51247440133).
 
 ## The planted flaws
 
@@ -58,14 +100,19 @@ Each flaw has a test in [tests/security](tests/security/test_planted_flaws.py) t
 
 ## Evidence
 
-| Step | Pull request | Gate |
+| Step | Pull request | Gate run |
 | --- | --- | --- |
-| Pipeline added in `report` mode | [#2](https://github.com/underratedgitter/secure-pipeline-lab/pull/2) | Passes, lists 4 findings that would block |
+| Pipeline added in `report` mode | [#2](https://github.com/underratedgitter/secure-pipeline-lab/pull/2) | [Passes, lists 4 findings that would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51247151698) |
 | Switch to `enforce` | [#3](https://github.com/underratedgitter/secure-pipeline-lab/pull/3) | [Blocked: 4 findings](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51247440133) |
-| Fix the SQL injection | [#5](https://github.com/underratedgitter/secure-pipeline-lab/pull/5) | Passes in `report` mode |
-| Fix the stored XSS | [#6](https://github.com/underratedgitter/secure-pipeline-lab/pull/6) | Passes in `report` mode |
-| Fix the hardcoded key | [#7](https://github.com/underratedgitter/secure-pipeline-lab/pull/7) | Passes in `report` mode |
-| Same `enforce` pull request, updated with the fixes | [#3](https://github.com/underratedgitter/secure-pipeline-lab/pull/3) | [Passes, merged](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248529885) |
+| Fix the SQL injection | [#5](https://github.com/underratedgitter/secure-pipeline-lab/pull/5) | [Passes in `report` mode, the other 2 would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248007632) |
+| Fix the stored XSS | [#6](https://github.com/underratedgitter/secure-pipeline-lab/pull/6) | [Passes in `report` mode, the other 3 would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248021975) |
+| Fix the hardcoded key | [#7](https://github.com/underratedgitter/secure-pipeline-lab/pull/7) | [Passes in `report` mode, the other 3 would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248036503) |
+| Same key fix, updated with the two merged fixes | [#7](https://github.com/underratedgitter/secure-pipeline-lab/pull/7) | [Passes in `report` mode, nothing would block](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248333555) |
+| Same `enforce` pull request, updated with all three fixes | [#3](https://github.com/underratedgitter/secure-pipeline-lab/pull/3) | [Passes, merged](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51248529885) |
+
+Each fix has its own branch, so its first run still lists the flaws that the other branches fix. Pull request #7 was the last fix to merge. By then #5 and #6 were in `main` and its branch had been updated from `main`, so its last run had nothing left to block.
+
+GitHub shows run logs only to signed-in users, and this repository keeps them for 90 days.
 
 The four blocking findings were the three planted flaws, with the SQL injection caught by two Semgrep rules:
 
@@ -78,7 +125,7 @@ The four blocking findings were the three planted flaws, with the SQL injection 
 
 ## What needed extra work
 
-- **The registry rules under-rated the XSS.** Semgrep's own rule reports it as a warning, which this policy lets through. I wrote a tested rule that reports it as an error.
+- **The registry rule packs missed the XSS.** In the [blocked run](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51247440133) only my own rule reported it, as an error. Semgrep's registry does have a rule for it, `template-unescaped-with-safe`, but the five packs in [scan.sh](scripts/scan.sh) did not report it. In a local scan of the vulnerable code on 24 December 2026, that rule run by itself gave a warning, which this policy would not block.
 - **Fixing the key did not clear the finding.** gitleaks reads the full history, so the old commit would have blocked every later merge. A gate exception would also have hidden new keys in that file, so [.gitleaksignore](.gitleaksignore) skips that one line in that one commit.
 - **The base image has high-severity CVEs with no fix.** On 23 December 2026 Trivy listed 53 high findings in the image, none with a fixed version. They warn instead of blocking, and start to block when a fix is published.
 
@@ -98,7 +145,13 @@ Actions are pinned to commit SHAs and container images to digests. [docs/action-
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/), Docker and Git.
+You need:
+
+- Git, and a full clone. **The `secrets` scan refuses a shallow clone**, such as one made with `git clone --depth 1`, because it reads the whole history. `git fetch --unshallow` repairs one.
+- [uv](https://docs.astral.sh/uv/), for the checks and the gate.
+- Docker, running, for the scans and the app.
+- Bash and OpenSSL, for the scans. The app command below uses OpenSSL too.
+- jq, only for the [leaked key runbook](docs/leaked-key-runbook.md).
 
 Checks:
 
@@ -110,12 +163,21 @@ uv run mypy
 uv run pytest
 ```
 
-Scans and gate. The first run downloads large scanner images:
+Scans and gate. The first run downloads about 1.6 GB of scanner images:
 
 ```sh
 for scan in secrets sast deps image dast; do scripts/scan.sh "$scan" || break; done
 uv run python security/gate.py --reports reports --policy security/policy.toml
 ```
+
+The loop stops at the first scan that fails. The gate then exits with code 2, because that report is missing.
+
+On `main`, expect the gate to pass and still list many warnings. The [run on 23 December 2026](https://github.com/underratedgitter/secure-pipeline-lab/actions/runs/51390893421) listed 146, all from Trivy and all for Debian packages in the base image. None had a fixed version:
+
+- 53 were high. They would block if a fix existed.
+- 93 were medium, which never blocks. Trivy had not scored 22 of these, and the gate counts an unscored CVE as medium.
+
+The number changes as Trivy's data changes. [The policy page](docs/policy.md#cves-with-no-fix-warn) explains the choice.
 
 The app, on your own machine only:
 
@@ -128,7 +190,7 @@ docker run --rm --publish 127.0.0.1:8000:8000 \
   ledgerline:scan
 ```
 
-Open <http://localhost:8000> and sign in as `amira@harbour.example` or `lena@pinewood.example` with the password `local-demo`. They belong to different customers. The second variable lets the session cookie work over plain HTTP.
+Open <http://localhost:8000> and sign in as `amira@harbour.example` or `lena@pinewood.example` with the password `local-demo`. They belong to different customers. `INVOICE_PORTAL_SESSION_COOKIE_SECURE=false` lets the session cookie work over plain HTTP.
 
 ## Accepted risks, and what a real company would do
 

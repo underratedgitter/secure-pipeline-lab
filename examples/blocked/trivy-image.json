@@ -1,0 +1,15 @@
+{
+  "Results": [
+    {
+      "Target": "example-shop (debian)",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-00000",
+          "PkgName": "example-lib",
+          "InstalledVersion": "1.0.0",
+          "Severity": "HIGH"
+        }
+      ]
+    }
+  ]
+}

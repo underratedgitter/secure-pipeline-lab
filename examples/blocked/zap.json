@@ -1,0 +1,3 @@
+{
+  "site": [{ "@name": "http://example-shop:8000", "alerts": [] }]
+}
