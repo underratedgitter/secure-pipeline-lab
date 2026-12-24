@@ -66,6 +66,17 @@ def f_string_with_constant(db: sqlite3.Connection, q: str) -> None:
     db.execute(f"SELECT {COLUMNS} FROM invoices WHERE number = '{q}'")
 
 
+def f_string_conversion_and_format(db: sqlite3.Connection, q: str) -> None:
+    # ruleid: sql-string-building
+    db.execute(f"SELECT * FROM invoices WHERE number = '{q!s}'")
+    # ruleid: sql-string-building
+    db.execute(f"SELECT * FROM invoices WHERE number = '{q:>12}'")
+    # ruleid: sql-string-building
+    db.execute(f"SELECT * FROM invoices WHERE number = '{q!s:>12}'")
+    # ruleid: sql-string-building
+    db.execute(f"SELECT {COLUMNS:>12} FROM invoices WHERE number = '{q:>12}'")
+
+
 def other_string_methods(db: sqlite3.Connection, q: str) -> None:
     # ruleid: sql-string-building
     db.execute("SELECT * FROM invoices WHERE number = '{q}'".format_map({"q": q}))
@@ -85,6 +96,15 @@ def joined(db: sqlite3.Connection, q: str) -> None:
     parts = ["SELECT * FROM invoices WHERE number =", q]
     # ruleid: sql-string-building
     db.execute(" ".join(parts))
+
+
+def joined_tuple_variable(db: sqlite3.Connection, q: str) -> None:
+    parts = ("SELECT * FROM invoices WHERE number =", q)
+    # ruleid: sql-string-building
+    db.execute(" ".join(parts))
+    more_parts: tuple[str, ...] = "SELECT * FROM invoices WHERE number =", q, "LIMIT 1"
+    # ruleid: sql-string-building
+    db.execute(" ".join(more_parts))
 
 
 def joined_after_append(db: sqlite3.Connection, q: str) -> None:
@@ -163,6 +183,27 @@ def constants_in_every_form(db: sqlite3.Connection) -> None:
     db.execute(SELECT_INVOICES + NEWEST_FIRST)
 
 
+def constant_conversion_format_and_tuple(db: sqlite3.Connection) -> None:
+    # ok: sql-string-building
+    db.execute(f"SELECT {COLUMNS!s} FROM invoices")
+    # ok: sql-string-building
+    db.execute(f"SELECT {COLUMNS:>12} FROM invoices")
+    parts = ("SELECT", COLUMNS, "FROM invoices")
+    # ok: sql-string-building
+    db.execute(" ".join(parts))
+
+
+def number_in_query(db: sqlite3.Connection, q: str) -> None:
+    # ok: sql-string-building
+    db.execute("SELECT * FROM invoices LIMIT 1".replace("1", str(2)))
+    # ok: sql-string-building
+    db.execute("SELECT * FROM invoices LIMIT {}".format(10))  # noqa: UP032
+    # ruleid: sql-string-building
+    db.execute("SELECT * FROM invoices LIMIT {} OFFSET {}".format(10, q))  # noqa: UP032
+    # ruleid: sql-string-building
+    db.execute("SELECT * FROM invoices LIMIT 1".replace("1", str(q)))
+
+
 def constant_clauses(db: sqlite3.Connection, q: str) -> None:
     clauses = ["SELECT * FROM invoices"]
     values = []
@@ -213,7 +254,9 @@ def known_gaps(db: sqlite3.Connection, sql: str, parts: list[str], q: str) -> No
     db.execute(" ".join(parts))
 
 
-def known_false_positive(db: sqlite3.Connection, ids: list[int]) -> None:
+def known_false_positives(db: sqlite3.Connection, ids: list[int]) -> None:
     marks = ", ".join("?" * len(ids))
     # todook: sql-string-building
     db.execute(f"SELECT * FROM invoices WHERE id IN ({marks})", ids)
+    # todook: sql-string-building
+    db.execute(f"SELECT * FROM invoices LIMIT {10}")

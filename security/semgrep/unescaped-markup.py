@@ -61,9 +61,27 @@ def mapped(bodies: list[str]) -> list[Markup]:
     return list(map(Markup, bodies))
 
 
-def jinja_safe_filter(body: str) -> Markup:
+def mapped_literals(body: str, bodies: list[str]) -> list[Markup]:
     # ruleid: unescaped-markup
-    return do_mark_safe(body)
+    first = list(map(Markup, ["<p>", body]))
+    # ruleid: unescaped-markup
+    second = list(map(Markup, ("<p>", body)))
+    # ruleid: unescaped-markup
+    third = list(map(Markup, ["<p>", *bodies]))
+    # ruleid: unescaped-markup
+    fourth = list(map(Markup, [f"<p>{body}</p>"]))
+    # ruleid: unescaped-markup
+    fifth = list(map(Markup, [item for item in bodies]))  # noqa: C416
+    # ruleid: unescaped-markup
+    return [*first, *second, *third, *fourth, *fifth, *map(Markup, (b for b in bodies))]
+
+
+def jinja_safe_filter(body: str) -> list[Markup]:
+    # ruleid: unescaped-markup
+    first = do_mark_safe(body)
+    # ruleid: unescaped-markup
+    second = do_mark_safe(value=body)
+    return [first, second]
 
 
 def registered_as_filter(app: Flask) -> None:
@@ -93,6 +111,15 @@ def constants_in_every_form() -> list[Markup]:
     mark = Markup
     # ok: unescaped-markup
     return [Markup(), Markup(html), Markup(object="<hr>"), mark("<hr>"), do_mark_safe("<hr>")]
+
+
+def constants_by_keyword_and_mapped(body: str) -> list[Markup]:
+    # ok: unescaped-markup
+    first = [do_mark_safe(value="<hr>"), do_mark_safe(value=escape(body))]
+    # ok: unescaped-markup
+    second = list(map(Markup, ["<p>", "</p>"]))
+    # ok: unescaped-markup
+    return [*first, *second, *map(Markup, ("<p>", "</p>"))]
 
 
 def escaped_in_every_form(body: str, bodies: list[str]) -> list[Markup]:

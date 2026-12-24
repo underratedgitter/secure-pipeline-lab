@@ -14,7 +14,13 @@ rules:
           - pattern: markupsafe.Markup($HTML, ...)
           - pattern: markupsafe.Markup(..., object=$HTML, ...)
           - pattern: jinja2.filters.do_mark_safe($HTML)
-          - pattern: map(markupsafe.Markup, ...)
+          - pattern: jinja2.filters.do_mark_safe(value=$HTML)
+          - patterns:
+              - pattern: map(markupsafe.Markup, $ITEMS, ...)
+              # Leave out a list or tuple that holds only plain strings.
+              - metavariable-regex:
+                  metavariable: $ITEMS
+                  regex: ^(?![\[(\s]*(?:(?:"[^"\\]*"|'[^'\\]*')[\s,]*)*+[\])]*$)
           - pattern: $APP.add_template_filter(markupsafe.Markup, ...)
           - pattern: $ENV.filters[...] = markupsafe.Markup
           - patterns:
@@ -28,3 +34,5 @@ rules:
       - pattern-not: $CALL(..., object="...", ...)
       - pattern-not: $CALL(markupsafe.escape(...), ...)
       - pattern-not: $CALL(..., object=markupsafe.escape(...), ...)
+      - pattern-not: $CALL(value="...")
+      - pattern-not: $CALL(value=markupsafe.escape(...))

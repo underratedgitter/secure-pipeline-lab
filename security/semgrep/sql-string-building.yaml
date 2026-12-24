@@ -32,6 +32,7 @@ rules:
       - patterns:
           - pattern-either:
               - pattern: f"...{$X}..."
+              - pattern: f"...{$X:...}..."
               - pattern: $SQL.format(..., $X, ...)
               - pattern: $SQL.format(..., $KEY=$X, ...)
               - pattern: $SQL.format_map($X)
@@ -43,15 +44,23 @@ rules:
               - pattern: $GLUE.join([..., $X, ...])
               - pattern: $GLUE.join((..., $X, ...))
               - patterns:
-                  - pattern-inside: |
-                      $PARTS = [..., $X, ...]
-                      ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          $PARTS = [..., $X, ...]
+                          ...
+                      - pattern-inside: |
+                          $PARTS = (..., $X, ...)
+                          ...
                   - pattern: $GLUE.join($PARTS)
           - metavariable-pattern:
               metavariable: $X
               patterns:
                 - pattern: $VALUE
                 - pattern-not: '"..."'
+          # A number cannot change the query.
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!(\d+|str\(\d+\))$)
       - by-side-effect: true
         patterns:
           - pattern-either:

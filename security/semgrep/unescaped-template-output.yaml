@@ -11,17 +11,18 @@ rules:
       owasp: "A03:2021 - Injection"
     paths:
       include: ["*.html", "*.htm", "*.xml", "*.xhtml", "*.svg", "*.jinja", "*.jinja2", "*.j2"]
-    # Reads the file from left to right, as Jinja does.
+    # Reads the file from left to right, as Jinja does. A tag that never closes is a syntax error
+    # in Jinja, so each part of it is read only once: retrying would make hostile files very slow.
     pattern-regex: |-
       (?xs)
       (?(DEFINE)
-        (?<unsafe> \|\s* (?: safe\b | map\s*\(\s*["']safe["'] ) )
-        (?<string> "(?:[^"\\]|\\.)*+" | '(?:[^'\\]|\\.)*+' )
-        (?<item> (?&string) | \{(?&item)*+\} | [^"'{}%|]++ | %(?!\}) | (?!(?&unsafe))\| )
+        (?<concat> \s*~?\s* ["']\w+["'] \s*[,)] )
+        (?<unsafe> \|\s* (?: safe\b | map\s*\(\s*["']safe["'](?!(?&concat)) ) )
+        (?<string> "(?:[^"\\]|\\.)*+"?+ | '(?:[^'\\]|\\.)*+'?+ )
+        (?<item> (?&string) | \{(?&item)*+\}?+ | [^"'{}%|]++ | %(?!\}) | (?!(?&unsafe))\| )
       )
       # Comments and raw blocks never run.
-      (?: \{\#.*?\#\} | \{%[-+]?\s*raw\s*-?%\}.*?\{%[-+]?\s*endraw\s*[-+]?%\} ) (*SKIP)(*FAIL)
+      (?: \{\#.*?(?:\#\}|\z) | \{%[-+]?\s*raw\s*-?%\}.*?(?:\{%[-+]?\s*endraw\s*[-+]?%\}|\z) ) (*SKIP)(*FAIL)
       | \{%[-+]?\s*autoescape\b (?![\s(]*[Tt]rue[\s)]*[-+]?%\})
-      | (?:\{\{|\{%) (?:(?&item)|\{)*+ (?&unsafe)
-      # Step over every other tag whole, so its strings cannot look like a tag or comment.
-      | (?: \{\{(?&item)*+\}\} | \{%(?&item)*+%\} ) (*SKIP)(*FAIL)
+      # Step over every harmless tag whole, so its strings cannot look like a tag or comment.
+      | (?:\{\{|\{%) (?&item)*+ (?: (?&unsafe) | (*SKIP)(*FAIL) )

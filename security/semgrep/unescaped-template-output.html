@@ -23,6 +23,10 @@
 <!-- ruleid: unescaped-template-output -->
 {{ notes | map( 'safe' ) | first }}
 <!-- ruleid: unescaped-template-output -->
+{{ notes | map("safe" if trusted else "e") | join }}
+<!-- ruleid: unescaped-template-output -->
+{{ notes | map("safe" ~ "") | join }}
+<!-- ruleid: unescaped-template-output -->
 {% autoescape False %}{{ note.body }}{% endautoescape %}
 <!-- ruleid: unescaped-template-output -->
 {% autoescape(false) %}{{ note.body }}{% endautoescape %}
@@ -52,6 +56,10 @@
 <!-- ok: unescaped-template-output -->
 {{ notes | map("trim") | join }}
 <!-- ok: unescaped-template-output -->
+{{ notes | map("safe" ~ "_label") | join }}
+<!-- ok: unescaped-template-output -->
+{{ notes | map("safe" "_label") | join }}
+<!-- ok: unescaped-template-output -->
 {%- autoescape True -%}{{ note.body }}{%- endautoescape -%}
 <!-- ok: unescaped-template-output -->
 {% autoescape (true) %}{{ note.body }}{% endautoescape %}
@@ -60,6 +68,8 @@ it's {{ {"a": {"b": 1}}["a"] }} | safe }}
 
 <!-- todoruleid: unescaped-template-output -->
 {{ notes | map(filter_name) | join }}
+<!-- todoruleid: unescaped-template-output -->
+{{ notes | map("sa\x66e") | join }}
 <!-- todoruleid: unescaped-template-output -->
 {{ note.body | custom_filter }}
 <!-- todoruleid: unescaped-template-output -->
