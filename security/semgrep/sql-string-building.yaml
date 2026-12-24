@@ -10,24 +10,84 @@ rules:
       cwe: "CWE-89: SQL Injection"
       owasp: "A03:2021 - Injection"
     mode: taint
+    options:
+      taint_assume_safe_indexes: true
     pattern-sources:
       - patterns:
           - pattern-either:
-              - pattern: '"..." + $X'
-              - pattern: '$X + "..."'
-              - pattern: '"..." % $X'
+              - pattern: $LEFT + $RIGHT
+              - pattern: $LEFT % $RIGHT
           - pattern-not: '"..." + "..."'
-      - pattern: f"...{$X}..."
-      - pattern: '"...".format(...)'
+          - pattern-not: '"..." % "..."'
+          # Two upper-case names are taken to be constants from another module.
+          - pattern-not-inside:
+              patterns:
+                - pattern: $LEFT + $RIGHT
+                - metavariable-regex:
+                    metavariable: $LEFT
+                    regex: ^[A-Z][A-Z0-9_]*$
+                - metavariable-regex:
+                    metavariable: $RIGHT
+                    regex: ^[A-Z][A-Z0-9_]*$
+      - patterns:
+          - pattern-either:
+              - pattern: f"...{$X}..."
+              - pattern: f"...{$X:...}..."
+              - pattern: $SQL.format(..., $X, ...)
+              - pattern: $SQL.format(..., $KEY=$X, ...)
+              - pattern: $SQL.format_map($X)
+              - pattern: $SQL.replace($OLD, $X, ...)
+              - pattern: $SQL.substitute(..., $X, ...)
+              - pattern: $SQL.substitute(..., $KEY=$X, ...)
+              - pattern: $SQL.safe_substitute(..., $X, ...)
+              - pattern: $SQL.safe_substitute(..., $KEY=$X, ...)
+              - pattern: $GLUE.join([..., $X, ...])
+              - pattern: $GLUE.join((..., $X, ...))
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $PARTS = [..., $X, ...]
+                          ...
+                      - pattern-inside: |
+                          $PARTS = (..., $X, ...)
+                          ...
+                  - pattern: $GLUE.join($PARTS)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern: $VALUE
+                - pattern-not: '"..."'
+          # A number cannot change the query.
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(?!(\d+|str\(\d+\))$)
       - by-side-effect: true
         patterns:
-          - pattern: $SQL += $X
-          - pattern-not: $SQL += "..."
+          - pattern-either:
+              - pattern: $SQL += $X
+              - pattern: $SQL.append($X)
+              - pattern: $SQL.insert($INDEX, $X)
+              - pattern: $SQL.extend([..., $X, ...])
+          - metavariable-pattern:
+              metavariable: $X
+              patterns:
+                - pattern: $VALUE
+                - pattern-not: '"..."'
           - focus-metavariable: $SQL
+    pattern-sanitizers:
+      - pattern: len(...)
     pattern-sinks:
       - patterns:
           - pattern-either:
-              - pattern: $DB.execute($QUERY, ...)
-              - pattern: $DB.executemany($QUERY, ...)
-              - pattern: $DB.executescript($QUERY, ...)
+              - pattern: $DB.$METHOD($QUERY, ...)
+              - pattern: sqlite3.$CLASS.$METHOD($DB, $QUERY, ...)
+              - pattern: getattr($DB, "$METHOD")($QUERY, ...)
+              - patterns:
+                  - pattern-inside: |
+                      $RUN = $DB.$METHOD
+                      ...
+                  - pattern: $RUN($QUERY, ...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(execute|executemany|executescript)$
           - focus-metavariable: $QUERY

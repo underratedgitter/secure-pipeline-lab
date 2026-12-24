@@ -251,6 +251,7 @@ def test_incomplete_semgrep_scan_fails_in_both_modes(
         with_position("start", {"line": 1, "col": 0, "offset": 0}),
         with_position("start", {"line": 1, "col": 1, "offset": -1}),
         with_position("start", {"line": 4, "col": 1, "offset": 0}),
+        with_position("start", {"line": 1, "col": 1, "offset": 86}),
         {"spans": None},
         {"spans": []},
         {"spans": SPANS[:-1]},

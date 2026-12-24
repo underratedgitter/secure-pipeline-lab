@@ -195,7 +195,8 @@ def parse_locations(value: Json, name: str, path_key: str) -> list[Location]:
         if set(item) != {path_key, "start", "end"}:
             raise BadInputError(f"{name} has unexpected fields")
         location = Location(text(item, path_key), position(item["start"]), position(item["end"]))
-        if location.end < location.start:
+        # Compared separately: line and column can be in order when the offsets are not.
+        if location.end[:2] < location.start[:2] or location.end[2] < location.start[2]:
             raise BadInputError(f"{name} has an end before its start")
         locations.append(location)
     return locations
